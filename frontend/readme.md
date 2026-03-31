@@ -2,16 +2,16 @@
 
 ## Overview
 
-This is the frontend module of the microservices system. It provides the user interface and communicates with backend services through the API Gateway.
+This module contains the shoe e-commerce storefront UI. It uses a React single-page app and communicates with backend services via the API Gateway.
 
 ## Tech Stack
 
 | Component        | Choice               |
 |------------------|----------------------|
-| Framework        | *(e.g., React, Vue, Angular, Svelte, plain HTML/JS)* |
-| Styling          | *(e.g., CSS, Tailwind, Bootstrap, Material UI)*       |
-| Package Manager  | *(e.g., npm, yarn, pnpm)*                             |
-| Build Tool       | *(e.g., Vite, Webpack, esbuild)*                      |
+| Framework        | React 18 |
+| Styling          | Custom CSS |
+| Package Manager  | npm |
+| Build Tool       | Vite |
 
 ## Getting Started
 
@@ -19,10 +19,10 @@ This is the frontend module of the microservices system. It provides the user in
 # From project root
 docker compose up frontend --build
 
-# Or run locally (adapt to your stack)
-cd src/
-# npm install && npm run dev
-# yarn && yarn dev
+# Or run locally
+cd frontend
+npm install
+npm run dev
 ```
 
 ## Project Structure
@@ -30,25 +30,29 @@ cd src/
 ```
 frontend/
 ├── Dockerfile
+├── package.json
+├── nginx.conf
 ├── readme.md
-└── src/           # Your source code goes here
+├── index.html
+└── src/
+	├── main.jsx
+	├── App.jsx
+	└── styles.css
 ```
 
 ## Environment Variables
 
 | Variable       | Description                | Default                  |
 |----------------|----------------------------|--------------------------|
-| `API_BASE_URL` | URL of the API Gateway     | `http://localhost:8080`  |
+| `GATEWAY_URL` | API Gateway URL for Nginx proxy target | `http://gateway:8000` |
 
 ## Build for Production
 
 ```bash
-# Example:
-# npm run build
-# yarn build
+npm run build
 ```
 
 ## Notes
 
-- All API calls should go through the **API Gateway** (`gateway`), not directly to individual services.
-- Configure proxy or API base URL to point to the gateway.
+- All browser API calls use `/api/*` and are reverse-proxied by Nginx to the Gateway service.
+- The current UI is wired to product endpoints via the gateway: `/api/v1/products` and `/api/v1/products/{id}`.

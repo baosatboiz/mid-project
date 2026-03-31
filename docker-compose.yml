@@ -18,9 +18,94 @@ services:
     build: ./gateway
     ports:
       - "${GATEWAY_PORT:-8080}:8000"
+    environment:
+      PRODUCT_SERVICE_URL: http://product-service:8082
+      IDENTITY_SERVICE_URL: ${IDENTITY_SERVICE_URL:-http://identity-service:8081}
     depends_on:
-      - service-a
-      - service-b
+      - product-service
+      - identity-service
+    networks:
+      - app-network
+
+  # ─── Product Service ────────────────────────────
+  product-service:
+    build: ./services/product-service
+    ports:
+      - "${PRODUCT_SERVICE_PORT:-8082}:8082"
+    environment:
+      SERVER_PORT: 8082
+      DB_HOST: product-db
+      DB_PORT: 5432
+      DB_NAME: product_db
+      DB_USER: admin
+      DB_PASSWORD: password
+    depends_on:
+      - product-db
+    networks:
+      - app-network
+
+  product-db:
+    image: postgres:16-alpine
+    ports:
+      - "${PRODUCT_DB_PORT:-5433}:5432"
+    environment:
+      POSTGRES_DB: product_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+    volumes:
+      - product-db-data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  # ─── Identity Services ───────────────────────────
+  identity-service:
+    build: ./services/identity-service/application
+    ports:
+      - "${IDENTITY_SERVICE_PORT:-8081}:8081"
+    environment:
+      SERVER_PORT: 8081
+      DB_HOST: identity-db
+      DB_PORT: 5432
+      DB_NAME: identity_db
+      DB_USER: admin
+      DB_PASSWORD: password
+      REDIS_HOST: identity-redis
+      REDIS_PORT: 6379
+      RABBITMQ_HOST: identity-rabbitmq
+      RABBITMQ_PORT: 5672
+      JWT_SECRET: ${JWT_SECRET:-your-jwt-secret}
+    depends_on:
+      - identity-db
+      - identity-redis
+      - identity-rabbitmq
+    networks:
+      - app-network
+
+  identity-db:
+    image: postgres:16-alpine
+    ports:
+      - "${IDENTITY_DB_PORT:-5435}:5432"
+    environment:
+      POSTGRES_DB: identity_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+    volumes:
+      - identity-db-data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  identity-redis:
+    image: redis:7-alpine
+    ports:
+      - "${IDENTITY_REDIS_PORT:-6380}:6379"
+    networks:
+      - app-network
+
+  identity-rabbitmq:
+    image: rabbitmq:3-management-alpine
+    ports:
+      - "${IDENTITY_RABBITMQ_PORT:-5673}:5672"
+      - "${IDENTITY_RABBITMQ_MGMT_PORT:-15673}:15672"
     networks:
       - app-network
 
@@ -82,5 +167,6 @@ networks:
   app-network:
     driver: bridge
 
-# volumes:
-#   db-data:
+volumes:
+  product-db-data:
+  identity-db-data:
