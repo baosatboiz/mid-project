@@ -1,142 +1,172 @@
-# 📊 Microservices System — Analysis and Design
+# 📊 Analysis and Design — Business Process Automation Solution
 
-This document outlines the business logic analysis and service-oriented design for a specific business process (use case) in the microservices-based system.
+**Goal**: Analyze the **Order Management & Stock Fulfillment** process and design a service-oriented automation solution using **Saga Orchestration** with **Camunda**.
+**Scope**: 4–6 week assignment — Focus on decentralized consistency between Order, Inventory, and Payment services.
 
 **References:**
-1. *Service-Oriented Architecture: Analysis and Design for Services and Microservices* — Thomas Erl (2nd Edition)
-2. *Microservices Patterns: With Examples in Java* — Chris Richardson
-3. *Bài tập — Phát triển phần mềm hướng dịch vụ* — Hung DN (2024)
+- *Service-Oriented Architecture: Analysis and Design for Services and Microservices* — Thomas Erl (2nd Edition)
+- *Microservices Patterns: With Examples in Java* — Chris Richardson
+- *Bài tập — Phát triển phần mềm hướng dịch vụ* — Hung Dang (2024)
 
 ---
 
-## 1. 🎯 Problem Statement
+## Part 1 — Analysis Preparation
 
-Describe the specific business process (use case) your system addresses:
+### 1.1 Business Process Definition
 
-- **Domain**: *(e.g., E-commerce, Healthcare, Education)*
-- **Problem**: *(What pain point does this system solve?)*
-- **Users/Actors**: *(Who interacts with the system?)*
-- **Scope**: *(What is in and out of scope?)*
+- **Domain**: E-commerce / Supply Chain
+- **Business Process**: Automated Ordering & Inventory Synchronization
+- **Actors**: 
+    - **Customer**: Places orders and views status.
+    - **Camunda Orchestrator**: Manages the life-cycle and distributed transaction.
+    - **Inventory System**: Manages product availability.
+- **Scope**: Covers order creation, stock reservation, payment processing (simulated), and final stock commitment or compensation.
+
+**Process Diagram:**
+```mermaid
+graph TD
+    A[Customer: Place Order] --> B[Order: PENDING]
+    B --> C{Start Camunda Saga}
+    C --> D[Inventory: Reserve Stock]
+    D --> E[Payment: Process Payment]
+    E -- Success --> F[Inventory: Confirm Stock]
+    F --> G[Order: COMPLETED]
+    E -- Failure --> H[Inventory: Release Stock]
+    H --> I[Order: CANCELLED]
+```
+
+### 1.2 Existing Automation Systems
+
+| System Name | Type | Current Role | Interaction Method |
+|-------------|------|--------------|--------------------|
+| Legacy Ops | Manual | Inventory is currently updated manually via Excel. | Manual |
+
+### 1.3 Non-Functional Requirements
+
+| Requirement | Description |
+|-------------|-------------|
+| **Idempotency** | Crucial for Saga retries; each API must handle duplicate requests identically via `Idempotency-Key` or `orderId`. |
+| **Consistency** | Eventual consistency ensured by Camunda compensation logic within a distributed environment. |
+| **Availability** | High availability of the Inventory service is required to prevent blocking checkout entry. |
+| **Performance** | Response time for standard check-stock and reservation steps must be < 500ms. |
 
 ---
 
-## 2. 🧩 Service-Oriented Analysis
+## Part 2 — REST/Microservices Modeling
 
-Analyze the business process to identify key functionalities and potential microservices.
+### 2.1 Decompose Business Process & 2.2 Filter Unsuitable Actions
 
-### 2.1 Business Process Decomposition
+| # | Action | Actor | Description | Suitable? |
+|---|--------|-------|-------------|-----------|
+| 1 | Browse Catalog | Customer | View products and prices. | ✅ |
+| 2 | Create Order record | Order Service | Save order with `PENDING` status. | ✅ |
+| 3 | Start Saga Workflow | Camunda | Trigger the orchestration process. | ✅ |
+| 4 | Check stock & Reserve | Inventory | Deduct from `available` and add to `reserved`. | ✅ |
+| 5 | Physical Inspection | Staff | Manual check of product quality in shelf. | ❌ (Manual) |
+| 6 | Process Payment | Payment | Debit funds from user account. | ✅ |
+| 7 | Confirm Stock Deduction| Inventory | Delete from `reserved` and update total inventory. | ✅ |
+| 8 | Compensate Release | Inventory | Roll back stock if payment fails. | ✅ |
 
-| Step | Activity               | Actor    | Description                      |
-|------|------------------------|----------|----------------------------------|
-| 1    | *(e.g., Browse items)* | Customer | *(describe the step)*           |
-| 2    | ...                    | ...      | ...                              |
+### 2.3 Entity Service Candidates
 
-### 2.2 Entity Identification
+| Entity | Service Candidate | Agnostic Actions |
+|--------|-------------------|------------------|
+| Inventory Item | **Inventory Service** | Reserve stock, Release stock, Confirm deduction, Check stock. |
+| Payment Record | **Payment Service** | Process payment, Refund. |
 
-| Entity      | Attributes                     | Owned By      |
-|-------------|--------------------------------|---------------|
-| *(e.g., User)* | id, name, email, role       | Service A     |
-| ...         | ...                            | ...           |
+### 2.4 Task Service Candidate
 
-### 2.3 Service Candidate Identification
+| Non-agnostic Action | Task Service Candidate |
+|---------------------|------------------------|
+| Create Order & Invoke Saga | **Order Service** |
+| Coordinate Workflow Transitions | **Camunda Orchestrator** |
 
-Identify candidate services based on:
-- **Business capability** decomposition
-- **Domain-Driven Design** bounded contexts
-- **Data ownership** boundaries
+### 2.5 Identify Resources
 
----
+| Entity / Process | Resource URI |
+|------------------|--------------|
+| Order Management | `/api/v1/orders` |
+| Stock Actions | `/api/v1/inventory/reserve`, `/api/v1/inventory/confirm`, `/api/v1/inventory/release` |
+| Stock Query | `/api/v1/inventory/{productId}` |
+| Payment Core | `/api/v1/payments/process` |
 
-## 3. 🔄 Service-Oriented Design
+### 2.6 Associate Capabilities with Resources and Methods
 
-### 3.1 Service Inventory
+| Service Candidate | Capability | Resource | HTTP Method |
+|-------------------|------------|----------|-------------|
+| **Order Service** | Init Order | `/api/v1/orders` | POST |
+| **Order Service** | Sync Status | `/api/v1/orders/{id}/status` | PATCH |
+| **Order Service** | Compensate order| `/api/v1/orders/{id}/compensation` | POST |
+| **Inventory Service**| Reserve Stock | `/api/v1/inventory/reserve` | POST |
+| **Inventory Service**| Confirm Stock | `/api/v1/inventory/confirm` | POST |
+| **Inventory Service**| Release Stock | `/api/v1/inventory/release` | POST |
 
-| Service     | Responsibility              | Type          |
-|-------------|-----------------------------|---------------|
-| Service A   | *(e.g., User management)*   | Entity / Task |
-| Service B   | *(e.g., Order processing)*  | Entity / Task |
-| Gateway     | API routing & aggregation   | Utility       |
+### 2.7 Utility Service & Microservice Candidates
 
-### 3.2 Service Capabilities (Interface Design)
+| Candidate | Type | Justification |
+|-----------|------|---------------|
+| **Camunda Platform**| Utility | Cross-cutting workflow logic and retry mechanism. |
+| **Order Service** | Microservice | Domain-specific logic for sales and customer orders. |
+| **Inventory Service**| Microservice | Specialized logic for warehouse and stock consistency. |
 
-**Service A:**
-| Capability          | Method | Endpoint        | Input              | Output            |
-|---------------------|--------|-----------------|--------------------|--------------------|
-| List items          | GET    | `/items`        | query params       | Item[]             |
-| Create item         | POST   | `/items`        | ItemCreate body    | Item               |
-
-**Service B:**
-| Capability          | Method | Endpoint        | Input              | Output            |
-|---------------------|--------|-----------------|--------------------|--------------------|
-| ...                 | ...    | ...             | ...                | ...                |
-
-### 3.3 Service Interactions
-
-Describe the collaboration patterns:
+### 2.8 Service Composition Candidates (Saga Interaction Diagram)
 
 ```mermaid
 sequenceDiagram
-    participant U as User
-    participant GW as Gateway
-    participant SA as Service A
-    participant SB as Service B
-    participant DB as Database
+    participant C as Customer
+    participant O as Order Service
+    participant BPM as Camunda Orchestrator
+    participant I as Inventory Service
 
-    U->>GW: POST /api/action
-    GW->>SA: Forward request
-    SA->>DB: Query/Update
-    SA->>SB: Inter-service call (if needed)
-    SB-->>SA: Response
-    SA-->>GW: Result
-    GW-->>U: Response
+    C->>O: POST /api/v1/orders
+    O->>BPM: Start Saga Flow (orderId)
+    O-->>C: 202 Accepted (Order Pending)
+    
+    BPM->>I: POST /api/v1/inventory/reserve
+    I-->>BPM: 200 OK (Qty moved to reserved)
+    
+    Note over BPM: Other Steps (Payment...)
+    
+    alt Success Case
+        BPM->>I: POST /api/v1/inventory/confirm
+        BPM->>O: PATCH /api/v1/orders/{id}/status (COMPLETED)
+    else Failure Case
+        BPM->>I: POST /api/v1/inventory/release
+        BPM->>O: POST /api/v1/orders/{id}/compensation (CANCELLED)
+    end
 ```
-
-### 3.4 Data Ownership & Boundaries
-
-| Data Entity | Owner Service | Access Pattern          |
-|-------------|---------------|-------------------------|
-| ...         | Service A     | CRUD via REST API       |
-| ...         | Service B     | Read via events/API     |
 
 ---
 
-## 4. 📋 API Specifications
+## Part 3 — Service-Oriented Design
 
-Complete API definitions are in:
-- [`docs/api-specs/service-a.yaml`](api-specs/service-a.yaml)
-- [`docs/api-specs/service-b.yaml`](api-specs/service-b.yaml)
+### 3.1 Uniform Contract Design
 
----
+**Service A — Order Service:**
 
-## 5. 🗄️ Data Model
+| Endpoint | Method | Description | Request Body | Response Codes |
+|----------|--------|-------------|--------------|----------------|
+| `/api/v1/orders` | POST | Create order & Start Saga | `{customerId, items[]}` | 202, 400 |
+| `/api/v1/orders/{id}/status` | PATCH | Update Status (From Saga) | `{status}` | 200, 404 |
+| `/api/v1/orders/{id}/compensation`| POST | Cancel/Compensate Order | `{reason}` | 200, 404 |
 
-Describe the data model for each service:
+**Service B — Inventory Service:**
 
-### Service A — Data Model
+| Endpoint | Method | Description | Request Body | Response Codes |
+|----------|--------|-------------|--------------|----------------|
+| `/api/v1/inventory/reserve` | POST | Lock stock for order | `{orderId, items[]}` | 200, 409 |
+| `/api/v1/inventory/confirm` | POST | Commit stock deduction | `{orderId}` | 200, 404 |
+| `/api/v1/inventory/release` | POST | Unlock/Rollback stock | `{orderId, reason}` | 200, 404 |
+| `/api/v1/inventory/{id}`| GET | Get stock status | - | 200, 404 |
 
-```
-┌─────────────────┐
-│     Entity       │
-├─────────────────┤
-│ id: UUID         │
-│ name: string     │
-│ created_at: date │
-└─────────────────┘
-```
+### 3.2 Service Logic Design
 
-### Service B — Data Model
+**Inventory Service:**
+- Implements **Atomic Updates** to prevent race conditions during concurrent reservations.
+- Records all actions in `inventory_reservation` table to support idempotency (lookup by `orderId`).
+- Ensures stock levels never drop below zero.
 
-*(Add your data model here)*
-
----
-
-## 6. ❗ Non-Functional Requirements
-
-| Requirement    | Description                                         |
-|----------------|-----------------------------------------------------|
-| Performance    | *(e.g., < 200ms response time)*                    |
-| Scalability    | *(e.g., handle 1000 concurrent users)*             |
-| Availability   | *(e.g., 99.9% uptime)*                              |
-| Security       | *(e.g., JWT auth, HTTPS, input validation)*        |
-
-```
+**Order Service:**
+- Decouples order ingestion from transaction completion using **Asynchronous Processing**.
+- Delegates all complex state transitions to the **Camunda Engine**.
+- Maintain order metadata and history in `order_items` table.

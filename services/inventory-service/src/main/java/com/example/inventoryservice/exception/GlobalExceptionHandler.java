@@ -1,28 +1,48 @@
 package com.example.inventoryservice.exception;
 
 import com.example.inventoryservice.dto.ApiResponse;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import java.text.MessageFormat;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice
+@Slf4j
 public class GlobalExceptionHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    @ExceptionHandler(AppException.class)
+    public ResponseEntity<ApiResponse<Object>> handleAppException(AppException ex) {
+        ErrorCode errorCode = ex.getErrorCode();
+        String message = errorCode.getMessage();
 
-    @ExceptionHandler(InventoryException.class)
-    public ResponseEntity<ApiResponse<Object>> handleInventoryException(InventoryException ex) {
-        return ResponseEntity.status(ex.getStatus()).body(
+        if (ex.getDetail() != null) {
+            try {
+                message = MessageFormat.format(message, ex.getDetail());
+            } catch (Exception e) {
+                log.warn("Failed to format error message: {}", message);
+            }
+        }
+
+        return ResponseEntity.status(errorCode.getStatusCode()).body(
             ApiResponse.builder()
-                .code(ex.getCode())
-                .message(ex.getMessage())
+                .code(errorCode.getCode())
+                .message(message)
+                .result(null)
+                .build()
+        );
+    }
+
+    @ExceptionHandler(org.springframework.web.bind.MissingRequestHeaderException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMissingHeaderException(org.springframework.web.bind.MissingRequestHeaderException ex) {
+        return ResponseEntity.badRequest().body(
+            ApiResponse.builder()
+                .code(ErrorCode.IDEMPOTENCY_KEY_REQUIRED.getCode())
+                .message("Missing required header: " + ex.getHeaderName())
                 .result(null)
                 .build()
         );
@@ -59,10 +79,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleUnexpected(Exception ex) {
         log.error("Unhandled exception", ex);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
+        return ResponseEntity.status(ErrorCode.UNCATEGORIZED_EXCEPTION.getStatusCode()).body(
             ApiResponse.builder()
-                .code(5000)
-                .message("Internal server error")
+                .code(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
+                .message(ErrorCode.UNCATEGORIZED_EXCEPTION.getMessage())
                 .result(null)
                 .build()
         );

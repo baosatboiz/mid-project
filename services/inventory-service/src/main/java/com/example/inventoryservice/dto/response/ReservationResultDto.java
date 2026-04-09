@@ -10,12 +10,15 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import java.util.UUID;
+
 @Getter
 @Setter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class ReservationResultDto {
+    private UUID reservationId;
     private String orderId;
     private ReservationStatus status;
     private List<ReservationItemDto> items;

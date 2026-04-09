@@ -35,15 +35,6 @@ public class InventoryItem {
     @Column(name = "reserved_stock", nullable = false)
     private Long reservedStock;
 
-    @Column(name = "low_stock_threshold", nullable = false)
-    private Long lowStockThreshold;
-
-    @Column(name = "warehouse_code", nullable = false, length = 50)
-    private String warehouseCode;
-
-    @Column(name = "warehouse_name", length = 255)
-    private String warehouseName;
-
     @Column(name = "is_active", nullable = false)
     private boolean active;
 
@@ -63,10 +54,6 @@ public class InventoryItem {
         return getSafeValue(availableStock) + getSafeValue(reservedStock);
     }
 
-    public boolean isLowStock() {
-        return active && getSafeValue(availableStock) <= getSafeValue(lowStockThreshold);
-    }
-
     public InventoryStatus getStatus() {
         if (!active) {
             return InventoryStatus.INACTIVE;
@@ -74,21 +61,14 @@ public class InventoryItem {
         if (getSafeValue(availableStock) == 0L) {
             return InventoryStatus.OUT_OF_STOCK;
         }
-        if (isLowStock()) {
-            return InventoryStatus.LOW_STOCK;
-        }
         return InventoryStatus.IN_STOCK;
     }
 
-    public static InventoryItem newConfig(String productId, Long lowStockThreshold, String warehouseCode,
-                                          String warehouseName, boolean active) {
+    public static InventoryItem newConfig(String productId, boolean active) {
         return InventoryItem.builder()
             .productId(productId)
             .availableStock(0L)
             .reservedStock(0L)
-            .lowStockThreshold(lowStockThreshold)
-            .warehouseCode(warehouseCode)
-            .warehouseName(warehouseName)
             .active(active)
             .build();
     }

@@ -20,13 +20,8 @@ public class InventorySnapshotDto {
     private Long availableStock;
     private Long reservedStock;
     private Long totalStock;
-    private Long lowStockThreshold;
-    private String warehouseCode;
-    private String warehouseName;
     @JsonProperty("isActive")
     private boolean isActive;
     private InventoryStatus status;
-    @JsonProperty("isLowStock")
-    private boolean isLowStock;
     private LocalDateTime updatedAt;
 }
