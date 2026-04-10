@@ -19,8 +19,7 @@ services:
     ports:
       - "${GATEWAY_PORT:-8080}:8000"
     depends_on:
-      - service-a
-      - service-b
+      - order-service
     networks:
       - app-network
 
@@ -46,6 +45,22 @@ services:
       - "${SERVICE_B_PORT:-5002}:5000"
     env_file:
       - .env
+    networks:
+      - app-network
+
+  # --- Order Service ------------------------------
+  order-service:
+    build: ./services/order-service
+    ports:
+      - "${ORDER_SERVICE_PORT:-8083}:8083"
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: order_db
+      DB_USERNAME: admin
+      DB_PASSWORD: admin
+    depends_on:
+      - db
     networks:
       - app-network
 
