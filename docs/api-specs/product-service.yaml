@@ -1,0 +1,203 @@
+openapi: 3.0.3
+info:
+  title: Product Service API (E-commerce)
+  description: |
+    API quản lý danh mục và sản phẩm trong hệ thống.
+    - **Mã lỗi**: Tuân thủ bảng mã lỗi nội bộ (6001-6004).
+    - **Bảo mật**: Bearer Token (Xác thực tại Gateway, Phân quyền ADMIN tại Service).
+    - **Xử lý dữ liệu**: Hỗ trợ Soft Delete cho sản phẩm.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: API Gateway (Cổng test tập trung)
+  - url: http://localhost:8082
+    description: Product Service Direct Port (Local dev)
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    # --- Cấu trúc Response chung ---
+    ApiResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          description: |
+            Mã định danh nội bộ:
+            - 1000: Thành công
+            - 6001: Sản phẩm không tồn tại (404)
+            - 6002: Danh mục không hợp lệ (400)
+            - 6003: Số lượng tồn kho không đủ (400)
+            - 6004: Định dạng hình ảnh không hỗ trợ (400)
+            - 5000: Lỗi hệ thống nội bộ
+          enum: [1000, 6001, 6002, 6003, 6004, 5000]
+          example: 1000
+        message:
+          type: string
+          example: "Operation successful"
+        result:
+          type: object
+          nullable: true
+
+    # --- Dữ liệu đầu vào (Requests) ---
+    ProductRequest:
+      type: object
+      required: [name, price, stock, categoryId]
+      properties:
+        name: { type: string, example: "Laptop Dell XPS 15" }
+        description: { type: string, example: "High performance laptop for creators" }
+        price: { type: number, format: double, example: 1500.0 }
+        categoryId: { type: string, example: "cat_01" }
+        stock: { type: integer, example: 10 }
+        images: 
+          type: array
+          items: { type: string }
+          example: ["https://image.com/dell1.jpg", "https://image.com/dell2.jpg"]
+
+    # --- Dữ liệu trả về (Results) ---
+    Pagination:
+      type: object
+      properties:
+        currentPage: { type: integer, example: 1 }
+        totalPages: { type: integer, example: 5 }
+        totalElements: { type: integer, example: 50 }
+
+    ProductResponse:
+      type: object
+      properties:
+        productId: { type: string, example: "prod_01" }
+        name: { type: string, example: "Laptop Dell XPS 15" }
+        price: { type: number, example: 1500.0 }
+        stock: { type: integer, example: 10 }
+
+    ProductDetailResponse:
+      allOf:
+        - $ref: '#/components/schemas/ProductResponse'
+        - type: object
+          properties:
+            description: { type: string, example: "High performance laptop for creators" }
+            categoryId: { type: string, example: "cat_01" }
+            images: 
+              type: array
+              items: { type: string }
+              example: ["url1.jpg", "url2.jpg"]
+
+    ProductListResult:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/ProductResponse' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+
+paths:
+  # 1.1. Truy vấn danh sách
+  /api/v1/products:
+    get:
+      tags: [Products]
+      summary: Lấy danh sách sản phẩm (Public)
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: size
+          in: query
+          schema: { type: integer, default: 10 }
+        - name: categoryId
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          description: Tìm kiếm theo tên sản phẩm
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - properties:
+                      result: { $ref: '#/components/schemas/ProductListResult' }
+
+    # 1.3. Thêm sản phẩm mới
+    post:
+      tags: [Products]
+      summary: Tạo sản phẩm mới (Admin Only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - properties:
+                      result: { $ref: '#/components/schemas/ProductDetailResponse' }
+
+  # Thao tác trên từng sản phẩm
+  /api/v1/products/{productId}:
+    parameters:
+      - name: productId
+        in: path
+        required: true
+        schema: { type: string }
+
+    # 1.2. Chi tiết sản phẩm
+    get:
+      tags: [Products]
+      summary: Lấy chi tiết một sản phẩm (Public)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - properties:
+                      result: { $ref: '#/components/schemas/ProductDetailResponse' }
+        '404':
+          description: Not Found (Code 6001)
+
+    # 1.4. Cập nhật sản phẩm
+    put:
+      tags: [Products]
+      summary: Cập nhật thông tin sản phẩm (Admin Only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductRequest' }
+      responses:
+        '200':
+          description: Updated Success
+
+    # 1.5. Xóa sản phẩm
+    delete:
+      tags: [Products]
+      summary: Xóa mềm sản phẩm (Admin Only)
+      description: Chuyển trạng thái is_deleted = true, không xóa vật lý trong DB.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Soft Deleted Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponse' }

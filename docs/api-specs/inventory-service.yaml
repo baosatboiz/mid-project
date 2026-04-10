@@ -1,313 +1,14 @@
 openapi: 3.0.3
 info:
-  title: Inventory Service API
+  title: API Dịch vụ Tồn kho
   version: 1.0.0
   description: |
-    Contract for inventory-service.
-
-    Phase 1 assumptions:
-      - single stock bucket per product
-      - totalStock is derived as availableStock + reservedStock
-      - orderId is the business key for saga idempotency
-      - reserve/confirm/release work on the same reservation resource
+    API quản lý tồn kho và reservation cho luồng Saga.
+    Tài liệu này chỉ mô tả các endpoint đang tồn tại trong code hiện tại.
 
 servers:
   - url: http://localhost:8082
-    description: Local development
-
-tags:
-  - name: Inventory Admin
-    description: CRUD-like and operational APIs for inventory management
-  - name: Inventory Saga
-    description: Internal APIs used by workflow/orchestrator
-
-paths:
-  /api/v1/inventory/{productId}:
-    get:
-      tags: [Inventory Admin]
-      summary: Get inventory snapshot by productId
-      operationId: getInventoryByProductId
-      parameters:
-        - $ref: '#/components/parameters/ProductIdParam'
-      responses:
-        '200':
-          description: Inventory snapshot
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InventorySnapshotResponse'
-        '404':
-          description: Inventory item not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-    put:
-      tags: [Inventory Admin]
-      summary: Create or update inventory configuration for a product
-      description: |
-        This endpoint manages inventory configuration only.
-        It must not directly change availableStock or reservedStock.
-      operationId: upsertInventoryConfig
-      parameters:
-        - $ref: '#/components/parameters/ProductIdParam'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/InventoryConfigUpsertRequest'
-      responses:
-        '200':
-          description: Configuration saved
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InventorySnapshotResponse'
-        '400':
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-
-  /api/v1/inventory:
-    get:
-      tags: [Inventory Admin]
-      summary: List inventory items
-      operationId: listInventory
-      parameters:
-        - name: productId
-          in: query
-          required: false
-          schema:
-            type: string
-          description: Exact product id filter
-        - name: status
-          in: query
-          required: false
-          schema:
-            $ref: '#/components/schemas/InventoryStatus'
-          description: Derived inventory status filter
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/SizeParam'
-        - $ref: '#/components/parameters/SortParam'
-      responses:
-        '200':
-          description: Paged inventory list
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InventoryPageResponse'
-
-  /api/v1/inventory/stock-in:
-    post:
-      tags: [Inventory Admin]
-      summary: Increase available stock for a product
-      operationId: stockIn
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StockInRequest'
-      responses:
-        '200':
-          description: Stock-in completed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InventoryMutationResponse'
-        '404':
-          description: Inventory item not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: Product is inactive
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-
-  /api/v1/inventory/low-stock:
-    get:
-      tags: [Inventory Admin]
-      summary: List products whose available stock is at or below threshold
-      operationId: listLowStockInventory
-      parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/SizeParam'
-        - $ref: '#/components/parameters/SortParam'
-      responses:
-        '200':
-          description: Paged low-stock inventory list
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InventoryPageResponse'
-
-  /api/v1/inventory/history/{productId}:
-    get:
-      tags: [Inventory Admin]
-      summary: Get audit history for one product
-      operationId: getInventoryHistoryByProductId
-      parameters:
-        - $ref: '#/components/parameters/ProductIdParam'
-        - name: eventType
-          in: query
-          required: false
-          schema:
-            $ref: '#/components/schemas/InventoryHistoryType'
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/SizeParam'
-        - $ref: '#/components/parameters/SortParam'
-      responses:
-        '200':
-          description: Paged history list
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InventoryHistoryPageResponse'
-        '404':
-          description: Inventory item not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-
-  /api/v1/inventory/reserve:
-    post:
-      tags: [Inventory Saga]
-      summary: Soft lock stock for an order
-      description: |
-        Header Idempotency-Key is required and must equal request.orderId.
-        If the same orderId is retried with the same payload, return the existing reservation state.
-        If the same orderId is retried with a different payload, return 409.
-      operationId: reserveInventory
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKeyParam'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ReserveRequest'
-      responses:
-        '200':
-          description: Reservation created or existing reservation returned
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReservationResponse'
-        '404':
-          description: One or more products were not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: Insufficient stock, duplicate payload mismatch, or invalid state
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-
-  /api/v1/inventory/confirm:
-    post:
-      tags: [Inventory Saga]
-      summary: Confirm stock-out after payment success
-      description: |
-        Header Idempotency-Key is required and must equal request.orderId.
-        If the reservation is already CONFIRMED, return the same response.
-        If the reservation was RELEASED, return 409.
-      operationId: confirmReservation
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKeyParam'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ConfirmRequest'
-      responses:
-        '200':
-          description: Reservation confirmed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReservationResponse'
-        '404':
-          description: Reservation not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: Invalid state transition
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-
-  /api/v1/inventory/release:
-    post:
-      tags: [Inventory Saga]
-      summary: Release reserved stock back to available
-      description: |
-        Header Idempotency-Key is required and must equal request.orderId.
-        If the reservation is already RELEASED, return the same response.
-        If the reservation was CONFIRMED, return 409.
-      operationId: releaseReservation
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKeyParam'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ReleaseRequest'
-      responses:
-        '200':
-          description: Reservation released
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReservationResponse'
-        '404':
-          description: Reservation not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: Invalid state transition
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-
-  /api/v1/inventory/reserved/{orderId}:
-    get:
-      tags: [Inventory Saga]
-      summary: Get reservation state by orderId
-      operationId: getReservationByOrderId
-      parameters:
-        - $ref: '#/components/parameters/OrderIdParam'
-      responses:
-        '200':
-          description: Reservation state
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReservationResponse'
-        '404':
-          description: Reservation not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+    description: Inventory Service chạy trực tiếp ở môi trường local
 
 components:
   parameters:
@@ -317,119 +18,69 @@ components:
       required: true
       schema:
         type: string
-      description: Product identifier
-    OrderIdParam:
-      name: orderId
-      in: path
-      required: true
-      schema:
-        type: string
-      description: Order identifier
-    PageParam:
-      name: page
-      in: query
-      required: false
-      schema:
-        type: integer
-        minimum: 0
-        default: 0
-      description: Zero-based page index
-    SizeParam:
-      name: size
-      in: query
-      required: false
-      schema:
-        type: integer
-        minimum: 1
-        maximum: 200
-        default: 20
-      description: Page size
-    SortParam:
-      name: sort
-      in: query
-      required: false
-      schema:
-        type: string
-        default: updatedAt,desc
-      description: Sort expression, for example updatedAt,desc
+      description: Mã sản phẩm
     IdempotencyKeyParam:
       name: Idempotency-Key
       in: header
       required: true
       schema:
         type: string
-      description: Must equal orderId for saga endpoints
+      description: Header bắt buộc cho các endpoint reserve, confirm và release
 
   schemas:
-    ResponseBase:
+    ApiResponse:
       type: object
-      required: [code, message]
       properties:
         code:
           type: integer
+          description: |
+            Mã nội bộ của service.
+            - 1000: Thành công
+            - 4000: Dữ liệu đầu vào không hợp lệ
+            - 4001: Không đủ tồn kho
+            - 4002: Trạng thái reservation không hợp lệ
+            - 4003: Thiếu header Idempotency-Key
+            - 4040: Không tìm thấy inventory
+            - 4041: Không tìm thấy reservation
+            - 9999: Lỗi không phân loại
           example: 1000
         message:
           type: string
           example: Operation successful
+        result:
+          type: object
+          nullable: true
 
     ErrorResponse:
       allOf:
-        - $ref: '#/components/schemas/ResponseBase'
+        - $ref: '#/components/schemas/ApiResponse'
         - type: object
           properties:
             result:
               type: object
               nullable: true
           example:
-            code: 4090
-            message: Insufficient stock for product P01
+            code: 4001
+            message: Insufficient stock for products [P01]
             result: null
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
 
     InventoryStatus:
       type: string
-      enum:
-        - IN_STOCK
-        - LOW_STOCK
-        - OUT_OF_STOCK
-        - INACTIVE
+      enum: [IN_STOCK, OUT_OF_STOCK, INACTIVE]
 
     ReservationStatus:
       type: string
-      enum:
-        - RESERVED
-        - CONFIRMED
-        - RELEASED
-
-    InventoryHistoryType:
-      type: string
-      enum:
-        - STOCK_IN
-        - RESERVE
-        - CONFIRM
-        - RELEASE
-        - CONFIG_UPDATE
-        - MANUAL_ADJUST
-
-    InventoryHistorySource:
-      type: string
-      enum:
-        - ADMIN
-        - SAGA
-        - SYSTEM
+      enum: [RESERVED, CONFIRMED, RELEASED]
 
     InventorySnapshot:
       type: object
-      required:
-        - productId
-        - availableStock
-        - reservedStock
-        - totalStock
-        - lowStockThreshold
-        - warehouseCode
-        - isActive
-        - status
-        - isLowStock
-        - updatedAt
       properties:
         productId:
           type: string
@@ -437,144 +88,28 @@ components:
         availableStock:
           type: integer
           format: int64
-          minimum: 0
           example: 95
         reservedStock:
           type: integer
           format: int64
-          minimum: 0
           example: 5
         totalStock:
           type: integer
           format: int64
-          minimum: 0
-          readOnly: true
           example: 100
-        lowStockThreshold:
-          type: integer
-          format: int64
-          minimum: 0
-          example: 10
-        warehouseCode:
-          type: string
-          example: MAIN
-        warehouseName:
-          type: string
-          nullable: true
-          example: Main Warehouse
         isActive:
           type: boolean
           example: true
         status:
           $ref: '#/components/schemas/InventoryStatus'
-        isLowStock:
-          type: boolean
-          example: false
         updatedAt:
           type: string
           format: date-time
-
-    InventoryConfigUpsertRequest:
-      type: object
-      required:
-        - lowStockThreshold
-        - warehouseCode
-        - isActive
-      properties:
-        lowStockThreshold:
-          type: integer
-          format: int64
-          minimum: 0
-          example: 10
-        warehouseCode:
-          type: string
-          example: MAIN
-        warehouseName:
-          type: string
           nullable: true
-          example: Main Warehouse
-        isActive:
-          type: boolean
-          example: true
-
-    StockInRequest:
-      type: object
-      required:
-        - productId
-        - quantity
-      properties:
-        productId:
-          type: string
-          example: P01
-        quantity:
-          type: integer
-          format: int64
-          minimum: 1
-          example: 100
-        referenceCode:
-          type: string
-          nullable: true
-          example: GRN-2026-0001
-        note:
-          type: string
-          nullable: true
-          example: Initial stock import
-        performedBy:
-          type: string
-          nullable: true
-          example: admin
-
-    InventoryMutationResult:
-      type: object
-      required:
-        - historyId
-        - eventType
-        - inventory
-      properties:
-        historyId:
-          type: string
-          format: uuid
-        eventType:
-          $ref: '#/components/schemas/InventoryHistoryType'
-        inventory:
-          $ref: '#/components/schemas/InventorySnapshot'
-
-    InventoryItemPage:
-      type: object
-      required:
-        - items
-        - page
-        - size
-        - totalElements
-        - totalPages
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/InventorySnapshot'
-        page:
-          type: integer
-          minimum: 0
-          example: 0
-        size:
-          type: integer
-          minimum: 1
-          example: 20
-        totalElements:
-          type: integer
-          format: int64
-          minimum: 0
-          example: 1
-        totalPages:
-          type: integer
-          minimum: 0
-          example: 1
 
     ReservationItemRequest:
       type: object
-      required:
-        - productId
-        - quantity
+      required: [productId, quantity]
       properties:
         productId:
           type: string
@@ -587,9 +122,7 @@ components:
 
     ReserveRequest:
       type: object
-      required:
-        - orderId
-        - items
+      required: [orderId, items]
       properties:
         orderId:
           type: string
@@ -602,12 +135,11 @@ components:
         note:
           type: string
           nullable: true
-          example: Reserve stock for checkout
+          example: Giữ hàng cho bước thanh toán
 
     ConfirmRequest:
       type: object
-      required:
-        - orderId
+      required: [orderId]
       properties:
         orderId:
           type: string
@@ -615,8 +147,7 @@ components:
 
     ReleaseRequest:
       type: object
-      required:
-        - orderId
+      required: [orderId]
       properties:
         orderId:
           type: string
@@ -624,13 +155,10 @@ components:
         reason:
           type: string
           nullable: true
-          example: Payment failed
+          example: Thanh toán thất bại
 
-    ReservedItem:
+    ReservationItem:
       type: object
-      required:
-        - productId
-        - quantity
       properties:
         productId:
           type: string
@@ -638,18 +166,14 @@ components:
         quantity:
           type: integer
           format: int64
-          minimum: 1
           example: 2
 
     ReservationResult:
       type: object
-      required:
-        - orderId
-        - status
-        - items
-        - reservedAt
-        - updatedAt
       properties:
+        reservationId:
+          type: string
+          format: uuid
         orderId:
           type: string
           example: ORDER_123
@@ -658,7 +182,7 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/ReservedItem'
+            $ref: '#/components/schemas/ReservationItem'
         note:
           type: string
           nullable: true
@@ -668,6 +192,7 @@ components:
         reservedAt:
           type: string
           format: date-time
+          nullable: true
         confirmedAt:
           type: string
           format: date-time
@@ -679,157 +204,176 @@ components:
         updatedAt:
           type: string
           format: date-time
-
-    InventoryHistoryEntry:
-      type: object
-      required:
-        - historyId
-        - productId
-        - eventType
-        - quantity
-        - availableBefore
-        - availableAfter
-        - reservedBefore
-        - reservedAfter
-        - totalAfter
-        - source
-        - createdAt
-      properties:
-        historyId:
-          type: string
-          format: uuid
-        productId:
-          type: string
-          example: P01
-        orderId:
-          type: string
           nullable: true
-          example: ORDER_123
-        eventType:
-          $ref: '#/components/schemas/InventoryHistoryType'
-        quantity:
-          type: integer
-          format: int64
-          minimum: 0
-          example: 5
-        availableBefore:
-          type: integer
-          format: int64
-          minimum: 0
-          example: 100
-        availableAfter:
-          type: integer
-          format: int64
-          minimum: 0
-          example: 95
-        reservedBefore:
-          type: integer
-          format: int64
-          minimum: 0
-          example: 0
-        reservedAfter:
-          type: integer
-          format: int64
-          minimum: 0
-          example: 5
-        totalAfter:
-          type: integer
-          format: int64
-          minimum: 0
-          example: 100
-        source:
-          $ref: '#/components/schemas/InventoryHistorySource'
-        referenceCode:
-          type: string
-          nullable: true
-          example: GRN-2026-0001
-        note:
-          type: string
-          nullable: true
-        actor:
-          type: string
-          nullable: true
-          example: admin
-        idempotencyKey:
-          type: string
-          nullable: true
-          example: ORDER_123
-        createdAt:
-          type: string
-          format: date-time
 
-    InventoryHistoryPage:
-      type: object
-      required:
-        - items
-        - page
-        - size
-        - totalElements
-        - totalPages
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/InventoryHistoryEntry'
-        page:
-          type: integer
-          minimum: 0
-          example: 0
-        size:
-          type: integer
-          minimum: 1
-          example: 20
-        totalElements:
-          type: integer
-          format: int64
-          minimum: 0
-          example: 2
-        totalPages:
-          type: integer
-          minimum: 0
-          example: 1
+paths:
+  /health:
+    get:
+      tags: [Sức khỏe]
+      summary: Kiểm tra trạng thái service
+      responses:
+        '200':
+          description: Service đang hoạt động
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
 
-    InventorySnapshotResponse:
-      allOf:
-        - $ref: '#/components/schemas/ResponseBase'
-        - type: object
-          required: [result]
-          properties:
-            result:
-              $ref: '#/components/schemas/InventorySnapshot'
+  /api/v1/inventory/{productId}:
+    get:
+      tags: [Tồn kho]
+      summary: Lấy snapshot tồn kho theo productId
+      parameters:
+        - $ref: '#/components/parameters/ProductIdParam'
+      responses:
+        '200':
+          description: Trả về tồn kho hiện tại
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - properties:
+                      result:
+                        $ref: '#/components/schemas/InventorySnapshot'
+        '404':
+          description: Không tìm thấy inventory, code `4040`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Lỗi không phân loại, code `9999`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
-    InventoryPageResponse:
-      allOf:
-        - $ref: '#/components/schemas/ResponseBase'
-        - type: object
-          required: [result]
-          properties:
-            result:
-              $ref: '#/components/schemas/InventoryItemPage'
+  /api/v1/inventory/reserve:
+    post:
+      tags: [Saga]
+      summary: Reserve tồn kho cho order
+      description: Header `Idempotency-Key` là bắt buộc.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReserveRequest'
+      responses:
+        '200':
+          description: Reserve thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - properties:
+                      result:
+                        $ref: '#/components/schemas/ReservationResult'
+        '400':
+          description: Validation lỗi (`4000`), thiếu header (`4003`) hoặc không đủ hàng (`4001`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Không tìm thấy inventory, code `4040`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Lỗi không phân loại, code `9999`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
-    InventoryMutationResponse:
-      allOf:
-        - $ref: '#/components/schemas/ResponseBase'
-        - type: object
-          required: [result]
-          properties:
-            result:
-              $ref: '#/components/schemas/InventoryMutationResult'
+  /api/v1/inventory/confirm:
+    post:
+      tags: [Saga]
+      summary: Xác nhận reservation
+      description: Header `Idempotency-Key` là bắt buộc.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmRequest'
+      responses:
+        '200':
+          description: Confirm thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - properties:
+                      result:
+                        $ref: '#/components/schemas/ReservationResult'
+        '400':
+          description: Validation lỗi (`4000`), thiếu header (`4003`) hoặc sai trạng thái (`4002`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Không tìm thấy reservation, code `4041`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Lỗi không phân loại, code `9999`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
-    ReservationResponse:
-      allOf:
-        - $ref: '#/components/schemas/ResponseBase'
-        - type: object
-          required: [result]
-          properties:
-            result:
-              $ref: '#/components/schemas/ReservationResult'
-
-    InventoryHistoryPageResponse:
-      allOf:
-        - $ref: '#/components/schemas/ResponseBase'
-        - type: object
-          required: [result]
-          properties:
-            result:
-              $ref: '#/components/schemas/InventoryHistoryPage'
+  /api/v1/inventory/release:
+    post:
+      tags: [Saga]
+      summary: Giải phóng reservation
+      description: Header `Idempotency-Key` là bắt buộc.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseRequest'
+      responses:
+        '200':
+          description: Release thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - properties:
+                      result:
+                        $ref: '#/components/schemas/ReservationResult'
+        '400':
+          description: Validation lỗi (`4000`), thiếu header (`4003`) hoặc sai trạng thái (`4002`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Không tìm thấy reservation, code `4041`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Lỗi không phân loại, code `9999`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
