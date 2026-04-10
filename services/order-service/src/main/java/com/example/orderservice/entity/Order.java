@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 @Entity
 @Table(name = "orders")
@@ -21,17 +20,14 @@ import java.util.UUID;
 public class Order {
 
     @Id
-    @Column(name = "order_id", nullable = false, unique = true, length = 50)
+    @GeneratedValue(strategy = GenerationType.UUID)
     private String orderId;
 
-    @Column(name = "user_id", nullable = false, length = 50)
     private String userId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 30)
     private OrderStatus status;
 
-    @Column(name = "total_amount", nullable = false)
     private BigDecimal totalAmount;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -43,22 +39,10 @@ public class Order {
     private List<OrderEvent> events = new ArrayList<>();
 
     @CreationTimestamp
-    @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
     @UpdateTimestamp
-    @Column(name = "updated_at")
     private LocalDateTime updatedAt;
-
-    @PrePersist
-    public void prePersist() {
-        if (this.orderId == null || this.orderId.isEmpty()) {
-            this.orderId = UUID.randomUUID().toString();
-        }
-        if (this.status == null) {
-            this.status = OrderStatus.PENDING;
-        }
-    }
 
     public void addItem(OrderItem item) {
         items.add(item);

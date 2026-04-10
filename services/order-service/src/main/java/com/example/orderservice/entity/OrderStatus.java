@@ -2,10 +2,11 @@ package com.example.orderservice.entity;
 
 public enum OrderStatus {
     PENDING,
-    INVENTORY_RESERVED,
-    WAITING_PAYMENT,
+    STOCK_RESERVED,
+    PAID,
     CONFIRMED,
-    PAYMENT_FAILED,
+    CANCELLED_BY_USER,
     CANCELLED_BY_INVENTORY,
-    CANCELLED_BY_USER
+    CANCELLED_BY_PAYMENT,
+    COMPENSATED
 }

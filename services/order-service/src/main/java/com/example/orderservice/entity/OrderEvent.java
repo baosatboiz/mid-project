@@ -20,16 +20,12 @@ public class OrderEvent {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "order_id", nullable = false)
+    @JoinColumn(name = "order_id")
     private Order order;
 
-    @Column(name = "event_type", nullable = false, length = 50)
     private String eventType;
-
-    @Column(name = "description", length = 255)
     private String description;
 
     @CreationTimestamp
-    @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 }

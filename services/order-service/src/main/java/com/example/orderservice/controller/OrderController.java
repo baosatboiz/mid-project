@@ -1,14 +1,11 @@
 package com.example.orderservice.controller;
 
-import com.example.orderservice.dto.OrderCreateRequest;
-import com.example.orderservice.dto.OrderEventResponse;
-import com.example.orderservice.dto.OrderResponse;
+import com.example.orderservice.dto.*;
 import com.example.orderservice.service.OrderService;
-import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.*;
-
 import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/orders")
@@ -18,28 +15,40 @@ public class OrderController {
     private final OrderService orderService;
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public OrderResponse createOrder(@RequestBody OrderCreateRequest request) {
-        return orderService.createOrder(request);
+    public ResponseEntity<ApiResponse<OrderResponse>> createOrder(@RequestBody OrderCreateRequest request) {
+        return ResponseEntity.ok(success(orderService.createOrder(request)));
     }
 
-    @GetMapping("/{orderId}")
-    public OrderResponse getOrder(@PathVariable String orderId) {
-        return orderService.getOrder(orderId);
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<ApiResponse<OrderResponse>> updateStatus(
+            @PathVariable String id, 
+            @RequestBody StatusUpdateRequest request) {
+        return ResponseEntity.ok(success(orderService.updateOrderStatus(id, request)));
+    }
+
+    @PostMapping("/{id}/compensation")
+    public ResponseEntity<ApiResponse<OrderResponse>> compensate(
+            @PathVariable String id, 
+            @RequestBody(required = false) CompensationRequest request) {
+        String reason = (request != null && request.reason() != null) ? request.reason() : "Saga Rollback";
+        return ResponseEntity.ok(success(orderService.compensateOrder(id, reason)));
     }
 
     @GetMapping("/user/{userId}")
-    public List<OrderResponse> getOrdersByUser(@PathVariable String userId) {
-        return orderService.getOrdersByUser(userId);
+    public ResponseEntity<ApiResponse<List<OrderResponse>>> getOrdersByUserId(@PathVariable String userId) {
+        return ResponseEntity.ok(success(orderService.getOrdersByUserId(userId)));
     }
 
-    @GetMapping("/{orderId}/timeline")
-    public List<OrderEventResponse> getOrderTimeline(@PathVariable String orderId) {
-        return orderService.getOrderTimeline(orderId);
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<OrderResponse>> getOrder(@PathVariable String id) {
+        return ResponseEntity.ok(success(orderService.getOrder(id)));
     }
 
-    @PutMapping("/{orderId}/cancel")
-    public OrderResponse cancelOrder(@PathVariable String orderId) {
-        return orderService.cancelOrder(orderId);
+    private <T> ApiResponse<T> success(T result) {
+        ApiResponse<T> response = new ApiResponse<>();
+        response.setCode(1000);
+        response.setMessage("Operation successful");
+        response.setResult(result);
+        return response;
     }
 }
