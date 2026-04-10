@@ -12,6 +12,10 @@ spring:
           uri: ${services.identity.url}
           predicates:
             - Path=/api/v1/auth/**,/api/v1/users/**
+        - id: payment-service-route
+          uri: ${services.payment.url}
+          predicates:
+            - Path=/api/v1/payments,/api/v1/payments/**
 
 server:
   port: ${SERVER_PORT:8000}
@@ -21,6 +25,8 @@ services:
     url: ${PRODUCT_SERVICE_URL:http://localhost:8082}
   identity:
     url: ${IDENTITY_SERVICE_URL:http://host.docker.internal:8081}
+  payment:
+    url: ${PAYMENT_SERVICE_URL:http://localhost:8085}
 
 jwt:
   secret: ${JWT_SECRET:dev-placeholder-change-me}
