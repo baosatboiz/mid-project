@@ -2,7 +2,7 @@ spring:
   application:
     name: application
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:identity_db}
+    url: jdbc:postgresql://${DB_HOST:identity-db}:${DB_PORT:5432}/${DB_NAME:identity_db}
     username: ${DB_USER:admin}
     password: ${DB_PASSWORD:password}
   jpa:
@@ -11,13 +11,13 @@ spring:
   flyway:
     enabled: true
   rabbitmq:
-    host: ${RABBITMQ_HOST:localhost}
+    host: ${RABBITMQ_HOST:rabbitmq}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:guest}
     password: ${RABBITMQ_PASSWORD:guest}
   data:
     redis:
-      host: ${REDIS_HOST:localhost}
+      host: ${REDIS_HOST:redis}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
 
@@ -26,3 +26,5 @@ jwt:
   secret: ${JWT_SECRET:dev-placeholder-change-me}
   # Access token validity in seconds (matches spec-ish `expiresIn`).
   access-token-expiration-seconds: ${JWT_ACCESS_TOKEN_EXPIRATION_SECONDS:3600}
+  # Refresh token validity in seconds.
+  refresh-token-expiration-seconds: ${JWT_REFRESH_TOKEN_EXPIRATION_SECONDS:604800}

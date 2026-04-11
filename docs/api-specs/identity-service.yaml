@@ -4,14 +4,16 @@ info:
   description: |
     API dành cho hệ thống xác thực và quản lý người dùng.
     - **Mã lỗi**: Tuân thủ bảng mã lỗi nội bộ (1000-5000).
-    - **Bảo mật**: JWT RS256, JTI Blacklisting qua Redis.
-    - **Luồng**: Đăng ký -> RabbitMQ -> Notification Service -> Verify Email.
+    - **Bảo mật**: JWT bearer authentication, blacklist token theo JTI khi logout, bảo vệ endpoint nội bộ theo service-to-service contract.
+    - **Luồng**: Đăng ký -> phát hành token -> đăng nhập/đăng xuất -> truy vấn profile.
   version: 1.0.0
 
 servers:
   - url: http://localhost:8080
     description: API Gateway (Nên dùng cổng này để test tập trung)
-  - url: http://localhost:5001
+  - url: http://identity-service:8081
+    description: Identity Service DNS (Docker Compose network)
+  - url: http://localhost:8081
     description: Identity Service Direct Port (Local dev)
 
 components:
@@ -31,13 +33,13 @@ components:
           description: |
             Mã định danh nội bộ:
             - 1000: Thành công
+            - 4000: Payload không hợp lệ
             - 4001: Trùng lặp dữ liệu (Username/Email đã tồn tại)
             - 4002: Thông tin đăng nhập không chính xác
-            - 4003: Mã xác nhận Email không hợp lệ/hết hạn
             - 4004: Token không hợp lệ hoặc không có quyền
-            - 4031: Tài khoản chưa xác nhận Email
+            - 4031: Tài khoản không được phép truy cập
             - 5000: Lỗi hệ thống nội bộ
-          enum: [1000, 4001, 4002, 4003, 4004, 4031, 5000]
+          enum: [1000, 4000, 4001, 4002, 4004, 4031, 5000]
           example: 1000
         message:
           type: string
@@ -45,6 +47,13 @@ components:
         result:
           type: object
           nullable: true
+
+    HealthResult:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
 
     # --- Dữ liệu đầu vào (Requests) ---
     RegisterRequest:
@@ -54,9 +63,6 @@ components:
         username: { type: string, example: "bao_dev" }
         password: { type: string, format: password, example: "P@ssw0rd123" }
         email: { type: string, format: email, example: "bao@example.com" }
-        firstName: { type: string, example: "Bao" }
-        lastName: { type: string, example: "Nguyen" }
-
     LoginRequest:
       type: object
       required: [username, password]
@@ -64,16 +70,10 @@ components:
         username: { type: string, example: "bao_dev" }
         password: { type: string, format: password, example: "P@ssw0rd123" }
 
-    VerifyEmailRequest:
-      type: object
-      required: [email, code]
-      properties:
-        email: { type: string, example: "bao@example.com" }
-        code: { type: string, example: "UUID-HERE-FROM-EMAIL" }
-
     # --- Dữ liệu trả về (Results) ---
     AuthResult:
       type: object
+      required: [accessToken, refreshToken, tokenType, expiresIn]
       properties:
         accessToken: { type: string, example: "eyJhbGci..." }
         refreshToken: { type: string, example: "eyJhbGci..." }
@@ -82,24 +82,35 @@ components:
 
     UserResult:
       type: object
+      required: [userId, username, email, status, roles]
       properties:
         userId: { type: string, example: "usr_01" }
         username: { type: string, example: "bao_dev" }
         email: { type: string, example: "bao@example.com" }
-        firstName: { type: string, example: "Bao" }
-        lastName: { type: string, example: "Nguyen" }
-        status: { type: string, example: "PENDING" }
-        roles: 
+        status: { type: string, example: "ACTIVE" }
+        roles:
           type: array
           items: { type: string }
           example: ["USER"]
 
 paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResult'
+
   # 2.1. Đăng ký tài khoản
   /api/v1/auth/register:
     post:
       tags: [Auth]
-      summary: Đăng ký người dùng mới (Trạng thái PENDING)
+      summary: Đăng ký người dùng mới (Trạng thái ACTIVE)
       requestBody:
         required: true
         content:
@@ -118,32 +129,10 @@ paths:
                       result: { $ref: '#/components/schemas/UserResult' }
         '409':
           description: Conflict (Code 4001 - Trùng username/email)
+        '400':
+          description: Bad Request (Code 4000 - Payload không hợp lệ)
 
-  # 2.2. Xác nhận Email
-  /api/v1/auth/verify-email:
-    post:
-      tags: [Auth]
-      summary: Xác thực UUID từ Email và kích hoạt tài khoản
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/VerifyEmailRequest'
-      responses:
-        '200':
-          description: Verify success (Code 1000)
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - properties:
-                      result: { $ref: '#/components/schemas/AuthResult' }
-        '401':
-          description: Unauthorized (Code 4003 - Mã hết hạn/sai)
-
-  # 2.3. Đăng nhập
+  # 2.2. Đăng nhập
   /api/v1/auth/login:
     post:
       tags: [Auth]
@@ -167,9 +156,11 @@ paths:
         '401':
           description: Unauthorized (Code 4002 - Sai pass/user)
         '403':
-          description: Forbidden (Code 4031 - Chưa xác nhận email)
+          description: Forbidden (Code 4031 - Không đủ quyền truy cập)
+        '400':
+          description: Bad Request (Code 4000 - Payload không hợp lệ)
 
-  # 2.4. Đăng xuất
+  # 2.3. Đăng xuất
   /api/v1/auth/logout:
     post:
       tags: [Auth]
@@ -183,8 +174,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
+        '401':
+          description: Unauthorized (Code 4004 - Token không hợp lệ/không có quyền)
 
-  # 2.5. Thông tin cá nhân
+  # 2.4. Thông tin cá nhân
   /api/v1/users/my-info:
     get:
       tags: [Users]

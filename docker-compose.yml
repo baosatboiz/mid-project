@@ -19,8 +19,29 @@ services:
     ports:
       - "${GATEWAY_PORT:-8080}:8000"
     depends_on:
+      - identity-service
       - service-a
       - service-b
+    networks:
+      - app-network
+
+  # ─── Identity Service ───────────────────────────
+  identity-service:
+    build: ./services/identity-service/application
+    ports:
+      - "${IDENTITY_SERVICE_PORT:-8081}:8081"
+    env_file:
+      - .env
+    environment:
+      DB_HOST: identity-db
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-identity_db}
+      DB_USER: ${DB_USER:-admin}
+      DB_PASSWORD: ${DB_PASSWORD:-password}
+      REDIS_HOST: redis
+    depends_on:
+      - identity-db
+      - redis
     networks:
       - app-network
 
@@ -50,37 +71,37 @@ services:
       - app-network
 
   # ─── Shared Infrastructure (uncomment as needed) ─
-  # db:
-  #   image: postgres:16-alpine    # or mysql:8, mongo:7, etc.
-  #   ports:
-  #     - "${DB_PORT:-5432}:5432"
-  #   environment:
-  #     POSTGRES_DB: ${DB_NAME:-mydb}
-  #     POSTGRES_USER: ${DB_USER:-admin}
-  #     POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme}
-  #   volumes:
-  #     - db-data:/var/lib/postgresql/data
-  #   networks:
-  #     - app-network
+  identity-db:
+    image: postgres:16-alpine
+    ports:
+      - "${IDENTITY_DB_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${DB_NAME:-identity_db}
+      POSTGRES_USER: ${DB_USER:-admin}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
+    volumes:
+      - identity-db-data:/var/lib/postgresql/data
+    networks:
+      - app-network
 
-  # redis:
-  #   image: redis:7-alpine
-  #   ports:
-  #     - "6379:6379"
-  #   networks:
-  #     - app-network
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - app-network
 
-  # rabbitmq:
-  #   image: rabbitmq:3-management-alpine
-  #   ports:
-  #     - "5672:5672"
-  #     - "15672:15672"
-  #   networks:
-  #     - app-network
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - app-network
 
 networks:
   app-network:
     driver: bridge
 
-# volumes:
-#   db-data:
+volumes:
+  identity-db-data:
