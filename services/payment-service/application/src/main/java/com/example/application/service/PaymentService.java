@@ -9,6 +9,7 @@ import com.example.application.entity.PaymentEvent;
 import com.example.application.exception.AppException;
 import com.example.application.repository.PaymentEventRepository;
 import com.example.application.repository.PaymentRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,9 +35,23 @@ public class PaymentService {
 
     @Transactional
     public PaymentDetailResponse initiate(InitiatePaymentRequest request) {
+        // idempotency: return existing payment for the same orderId
         return paymentRepository.findByOrderId(request.getOrderId())
             .map(this::toDetailResponse)
-            .orElseGet(() -> createPayment(request));
+            .orElseGet(() -> createPaymentSafe(request));
+    }
+
+    private PaymentDetailResponse createPaymentSafe(InitiatePaymentRequest request) {
+        try {
+            return createPayment(request);
+        } catch (DataIntegrityViolationException e) {
+            // In case of concurrent requests creating payment for the same orderId, 
+            // the unique constraint on order_id will throw DataIntegrityViolationException.
+            // We catch it and fetch the payment created by the other thread.
+            Payment payment = paymentRepository.findByOrderId(request.getOrderId())
+                .orElseThrow(() -> new AppException(5000, "Failed to retrieve concurrent payment creation"));
+            return toDetailResponse(payment);
+        }
     }
 
     @Transactional

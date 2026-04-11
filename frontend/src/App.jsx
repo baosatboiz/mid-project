@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useRef } from "react";
+import Payment from "./Payment";
 
 const CURRENCY = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -22,6 +23,7 @@ function App() {
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [isPaymentOpen, setIsPaymentOpen] = useState(false);
   const [authTab, setAuthTab] = useState("login");
   const [authLoading, setAuthLoading] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
@@ -253,6 +255,14 @@ function App() {
 
           <button
             type="button"
+            className="btn-outline font-display"
+            onClick={() => setIsPaymentOpen(true)}
+          >
+            PAYMENT
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsAuthOpen(true)}
             className="btn-outline font-display"
           >
@@ -446,6 +456,8 @@ function App() {
           </aside>
         </div>
       )}
+
+      {isPaymentOpen && <Payment onClose={() => setIsPaymentOpen(false)} />}
     </div>
   );
 }
