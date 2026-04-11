@@ -1,103 +1,93 @@
 # Order Service
 
-Order Service manages the current order lifecycle implementation. It supports creating orders, updating order status, compensating orders, and querying orders by `orderId` or `userId`.
+Order Service hiện được tổ chức theo 4 layer DDD trong `src/main/java`:
 
-## Current functionality
+- `domain`: aggregate `Order`, `OrderItem`, `OrderEvent`, `OrderStatus`, repository port
+- `application`: use case, command, result, mapper và orchestration port
+- `infrastructure`: JPA entity/repository/adapter và HTTP adapter gọi `orchestration-service`
+- `interfaces`: REST controller, DTO HTTP, mapper và exception handler
 
-- Create a new order at `POST /api/v1/orders`
-- Update order status at `PATCH /api/v1/orders/{id}/status`
-- Compensate an order at `POST /api/v1/orders/{id}/compensation`
-- List orders by user at `GET /api/v1/orders/user/{userId}`
-- Get order details at `GET /api/v1/orders/{id}`
-- Health check at `GET /health`
+## Chức năng hiện tại
 
-## Requirements
+- `POST /api/v1/orders`: tạo order, persist trạng thái `PENDING`, start Saga và trả `202 Accepted`
+- `PATCH /api/v1/orders/{id}/status`: cập nhật trạng thái theo state machine DDD
+- `POST /api/v1/orders/{id}/compensation`: chuyển order sang `CANCELLED`
+- `GET /api/v1/orders/{id}`: lấy chi tiết order
+- `GET /api/v1/orders/user/{userId}`: lấy danh sách order theo user
+- `GET /health`: health check
+
+## State model
+
+Trạng thái persisted của order:
+
+- `PENDING`
+- `WAITING_PAYMENT`
+- `CONFIRMED`
+- `CANCELLED`
+
+State transition hợp lệ:
+
+- `PENDING -> WAITING_PAYMENT`
+- `PENDING -> CANCELLED`
+- `WAITING_PAYMENT -> CONFIRMED`
+- `WAITING_PAYMENT -> CANCELLED`
+
+## Domain events hiện tại
+
+- `OrderCreated`
+- `CheckoutSagaStarted`
+- `OrderWaitingPayment`
+- `OrderConfirmed`
+- `OrderCancelled`
+
+## Yêu cầu chạy local
 
 - Java 17
-- Maven 3.8+ or the Maven Wrapper included in this module
-- A running PostgreSQL instance
+- Maven 3.8+ hoặc Maven Wrapper
+- PostgreSQL
 
-## Environment variables
+## Biến môi trường
 
-The service reads database configuration from `services/order-service/src/main/resources/application.properties` with these defaults:
-
-| Variable | Description | Default |
+| Biến | Mô tả | Mặc định |
 |---|---|---|
 | `DB_HOST` | PostgreSQL host | `localhost` |
 | `DB_PORT` | PostgreSQL port | `5432` |
-| `DB_NAME` | Order service database name | `order_db` |
-| `DB_USERNAME` | PostgreSQL username | `admin` |
-| `DB_PASSWORD` | PostgreSQL password | `admin` |
+| `DB_NAME` | Tên database | `order_db` |
+| `DB_USERNAME` | Username DB | `admin` |
+| `DB_PASSWORD` | Password DB | `admin` |
+| `ORCHESTRATION_SERVICE_URL` | Base URL của orchestration-service | `http://orchestration-service:8086` |
 
-Note: this service reads `DB_USERNAME`, not `DB_USER`.
+## Chạy local
 
-## Run locally
-
-1. Create the `order_db` database.
-
-```sql
-CREATE DATABASE order_db;
-```
-
-You can also reuse the root-level `init-db.sql` script if you want to create the shared databases together.
-
-2. Set environment variables if you do not want to use the defaults.
-
-```powershell
-$env:DB_HOST="localhost"
-$env:DB_PORT="5432"
-$env:DB_NAME="order_db"
-$env:DB_USERNAME="admin"
-$env:DB_PASSWORD="admin"
-```
-
-3. Start the service from `services/order-service`.
-
-```bash
-./mvnw spring-boot:run
-```
-
-On Windows PowerShell you can run:
+Từ thư mục `services/order-service`:
 
 ```powershell
 .\mvnw.cmd spring-boot:run
 ```
 
-If Maven is installed globally, this also works:
+Hoặc:
 
 ```bash
-mvn spring-boot:run
+./mvnw spring-boot:run
 ```
 
-The service runs on port `8083` by default.
+Service chạy mặc định ở port `8083`.
 
-## Build and run the JAR
+## Build và test
+
+Build:
 
 ```bash
 ./mvnw clean package
-java -jar target/order-service-0.0.1-SNAPSHOT.jar
 ```
 
-## Quick check
-
-```bash
-curl http://localhost:8083/health
-```
-
-Expected result:
-
-```text
-ok
-```
-
-## Run tests
+Test:
 
 ```bash
 ./mvnw test
 ```
 
-## Current implementation notes
+## Ghi chú triển khai
 
-- The service now has its own `Dockerfile` at `services/order-service/Dockerfile`.
-- The service is now declared in `docker-compose.yml` with PostgreSQL connection settings for the Compose network.
-- This README and the OpenAPI spec follow the current code implementation, not older analysis documents that describe a future design.
+- `POST /api/v1/orders` sẽ rollback transaction nếu gọi `orchestration-service` để start Saga bị lỗi.
+- README này mô tả implementation hiện tại của `order-service`, không mô tả workflow-worker vì service đó không có source code trong branch này.
