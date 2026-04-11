@@ -7,7 +7,7 @@
   <bpmn:message id="Message_PaymentResultReceived" name="PaymentResultReceived" />
   <bpmn:error id="Error_InventoryReserveFailed" errorCode="INVENTORY_RESERVE_FAILED" />
 
-  <bpmn:process id="checkout_orchestration" name="Checkout Orchestration" isExecutable="true">
+  <bpmn:process id="checkout_orchestration" name="Checkout Orchestration" isExecutable="true" camunda:historyTimeToLive="P30D">
     <bpmn:startEvent id="StartEvent_Checkout" name="Checkout started" />
 
     <bpmn:serviceTask id="Activity_ReserveInventory"

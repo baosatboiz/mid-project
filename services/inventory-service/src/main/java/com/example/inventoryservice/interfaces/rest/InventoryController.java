@@ -4,10 +4,12 @@ import com.example.inventoryservice.application.usecase.ConfirmInventoryUseCase;
 import com.example.inventoryservice.application.usecase.GetInventorySnapshotUseCase;
 import com.example.inventoryservice.application.usecase.ReleaseInventoryUseCase;
 import com.example.inventoryservice.application.usecase.ReserveInventoryUseCase;
+import com.example.inventoryservice.application.usecase.StockInUseCase;
 import com.example.inventoryservice.interfaces.rest.dto.ApiResponse;
 import com.example.inventoryservice.interfaces.rest.dto.request.ConfirmRequest;
 import com.example.inventoryservice.interfaces.rest.dto.request.ReleaseRequest;
 import com.example.inventoryservice.interfaces.rest.dto.request.ReserveRequest;
+import com.example.inventoryservice.interfaces.rest.dto.request.StockInRequest;
 import com.example.inventoryservice.interfaces.rest.dto.response.InventorySnapshotResponse;
 import com.example.inventoryservice.interfaces.rest.dto.response.ReservationResponse;
 import com.example.inventoryservice.interfaces.rest.mapper.InventoryRestMapper;
@@ -29,6 +31,7 @@ public class InventoryController {
     private final ReserveInventoryUseCase reserveInventoryUseCase;
     private final ConfirmInventoryUseCase confirmInventoryUseCase;
     private final ReleaseInventoryUseCase releaseInventoryUseCase;
+    private final StockInUseCase stockInUseCase;
     private final InventoryRestMapper mapper;
 
     public InventoryController(
@@ -36,12 +39,14 @@ public class InventoryController {
         ReserveInventoryUseCase reserveInventoryUseCase,
         ConfirmInventoryUseCase confirmInventoryUseCase,
         ReleaseInventoryUseCase releaseInventoryUseCase,
+        StockInUseCase stockInUseCase,
         InventoryRestMapper mapper
     ) {
         this.getInventorySnapshotUseCase = getInventorySnapshotUseCase;
         this.reserveInventoryUseCase = reserveInventoryUseCase;
         this.confirmInventoryUseCase = confirmInventoryUseCase;
         this.releaseInventoryUseCase = releaseInventoryUseCase;
+        this.stockInUseCase = stockInUseCase;
         this.mapper = mapper;
     }
 
@@ -79,6 +84,13 @@ public class InventoryController {
     ) {
         return ResponseEntity.ok(ApiResponse.success(
             mapper.toResponse(releaseInventoryUseCase.execute(mapper.toCommand(idempotencyKey, request)))
+        ));
+    }
+
+    @PostMapping("/stock-in")
+    public ResponseEntity<ApiResponse<InventorySnapshotResponse>> stockIn(@Valid @RequestBody StockInRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+            mapper.toResponse(stockInUseCase.execute(mapper.toCommand(request)))
         ));
     }
 }

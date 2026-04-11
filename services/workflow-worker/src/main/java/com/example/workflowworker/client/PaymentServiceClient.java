@@ -29,8 +29,8 @@ public class PaymentServiceClient extends AbstractApiClient {
         this.baseUrl = properties.getPaymentServiceBaseUrl();
     }
 
-    public PaymentInitiationResult initiate(String orderId, String userId, BigDecimal amount) {
-        PaymentInitiateRequest request = new PaymentInitiateRequest(orderId, userId, amount);
+    public PaymentInitiationResult initiate(String orderId, String userId, BigDecimal amount, String paymentMethod) {
+        PaymentInitiateRequest request = new PaymentInitiateRequest(orderId, userId, amount, paymentMethod);
         HttpEntity<Object> entity = new HttpEntity<>(request, jsonHeaders());
 
         try {

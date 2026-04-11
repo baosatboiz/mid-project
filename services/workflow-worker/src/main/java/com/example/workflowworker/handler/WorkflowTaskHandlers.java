@@ -45,7 +45,7 @@ public class WorkflowTaskHandlers {
     public void updateOrderStockReserved(ExternalTask externalTask, ExternalTaskService externalTaskService) {
         taskFailureSupport.execute("update-order-stock-reserved", externalTask, externalTaskService, () -> {
             String orderId = processVariableReader.getRequiredString(externalTask, "orderId");
-            orderServiceClient.updateStatus(orderId, "STOCK_RESERVED", "Inventory reserved successfully");
+            orderServiceClient.updateStatus(orderId, "WAITING_PAYMENT", "Inventory reserved successfully");
             return Variables.createVariables();
         });
     }
@@ -58,7 +58,8 @@ public class WorkflowTaskHandlers {
             PaymentInitiationResult result = paymentServiceClient.initiate(
                     orderId,
                     userId,
-                    processVariableReader.getRequiredBigDecimal(externalTask, "totalAmount")
+                    processVariableReader.getRequiredBigDecimal(externalTask, "totalAmount"),
+                    (String) externalTask.getVariable("paymentMethod") != null ? (String) externalTask.getVariable("paymentMethod") : "MOCK_METHOD"
             );
 
             return Variables.createVariables()
@@ -69,8 +70,11 @@ public class WorkflowTaskHandlers {
 
     public void updateOrderPaid(ExternalTask externalTask, ExternalTaskService externalTaskService) {
         taskFailureSupport.execute("update-order-paid", externalTask, externalTaskService, () -> {
+            // Per DDD doc: after payment success, flow goes to confirmInventory -> updateOrderConfirmed (CONFIRMED)
+            // This task is a no-op update kept for BPMN compatibility; the real CONFIRMED status
+            // is set by updateOrderConfirmed after inventory confirm succeeds.
+            // We do nothing here to avoid invalid transition WAITING_PAYMENT -> WAITING_PAYMENT.
             String orderId = processVariableReader.getRequiredString(externalTask, "orderId");
-            orderServiceClient.updateStatus(orderId, "PAID", "Payment completed successfully");
             return Variables.createVariables();
         });
     }
@@ -102,7 +106,7 @@ public class WorkflowTaskHandlers {
     public void updateOrderCancelledInventory(ExternalTask externalTask, ExternalTaskService externalTaskService) {
         taskFailureSupport.execute("update-order-cancelled-inventory", externalTask, externalTaskService, () -> {
             String orderId = processVariableReader.getRequiredString(externalTask, "orderId");
-            orderServiceClient.updateStatus(orderId, "CANCELLED_BY_INVENTORY", "Inventory reservation failed");
+            orderServiceClient.updateStatus(orderId, "CANCELLED", "Inventory reservation failed");
             return Variables.createVariables();
         });
     }
@@ -110,7 +114,7 @@ public class WorkflowTaskHandlers {
     public void updateOrderCancelledPayment(ExternalTask externalTask, ExternalTaskService externalTaskService) {
         taskFailureSupport.execute("update-order-cancelled-payment", externalTask, externalTaskService, () -> {
             String orderId = processVariableReader.getRequiredString(externalTask, "orderId");
-            orderServiceClient.updateStatus(orderId, "CANCELLED_BY_PAYMENT", resolvePaymentReason(externalTask));
+            orderServiceClient.updateStatus(orderId, "CANCELLED", resolvePaymentReason(externalTask));
             return Variables.createVariables();
         });
     }

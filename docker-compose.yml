@@ -1,68 +1,68 @@
-version: '3.8'
+# version: '3.8'
 
 services:
-  # ─── Frontend ───────────────────────────────────────
-  frontend:
-    build: ./frontend
-    ports:
-      - "3000:3000"
-    depends_on:
-      - gateway
-    networks:
-      - app-network
+#  # ─── Frontend ───────────────────────────────────────
+#  frontend:
+#    build: ./frontend
+#    ports:
+#      - "3000:3000"
+#    depends_on:
+#      - gateway
+#    networks:
+#      - app-network
 
-  # ─── API Gateway ────────────────────────────────────
-  gateway:
-    build: ./gateway
-    ports:
-      - "8080:8000"
-    environment:
-      IDENTITY_SERVICE_URL: http://identity-service:8081
-      PRODUCT_SERVICE_URL: http://product-service:8082
-      ORDER_SERVICE_URL: http://order-service:8083
-      INVENTORY_SERVICE_URL: http://inventory-service:8084
-      PAYMENT_SERVICE_URL: http://payment-service:8085
-      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-placeholder}
-    depends_on:
-      - identity-service
-      - product-service
-      - order-service
-      - inventory-service
-      - payment-service
-    networks:
-      - app-network
+#  # ─── API Gateway ────────────────────────────────────
+#  gateway:
+#    build: ./gateway
+#    ports:
+#      - "8080:8000"
+#    environment:
+#      IDENTITY_SERVICE_URL: http://identity-service:8081
+#      PRODUCT_SERVICE_URL: http://product-service:8082
+#      ORDER_SERVICE_URL: http://order-service:8083
+#      INVENTORY_SERVICE_URL: http://inventory-service:8084
+#      PAYMENT_SERVICE_URL: http://payment-service:8085
+#      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-placeholder}
+#    depends_on:
+#      - identity-service
+#      - product-service
+#      - order-service
+#      - inventory-service
+#      - payment-service
+#    networks:
+#      - app-network
 
-  # ─── Identity Service ──────────────────────────────
-  identity-service:
-    build: ./services/identity-service/application
-    ports:
-      - "8081:8081"
-    environment:
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_NAME: identity_db
-      DB_USERNAME: admin
-      DB_PASSWORD: admin
-    depends_on:
-      - db
-    networks:
-      - app-network
+#  # ─── Identity Service ──────────────────────────────
+#  identity-service:
+#    build: ./services/identity-service/application
+#    ports:
+#      - "8081:8081"
+#    environment:
+#      DB_HOST: db
+#      DB_PORT: 5432
+#      DB_NAME: identity_db
+#      DB_USERNAME: admin
+#      DB_PASSWORD: admin
+#    depends_on:
+#      - db
+#    networks:
+#      - app-network
 
-  # ─── Product Service ──────────────────────────────
-  product-service:
-    build: ./services/product-service/application
-    ports:
-      - "8082:8082"
-    environment:
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_NAME: product_db
-      DB_USERNAME: admin
-      DB_PASSWORD: admin
-    depends_on:
-      - db
-    networks:
-      - app-network
+#  # ─── Product Service ──────────────────────────────
+#  product-service:
+#    build: ./services/product-service/application
+#    ports:
+#      - "8082:8082"
+#    environment:
+#      DB_HOST: db
+#      DB_PORT: 5432
+#      DB_NAME: product_db
+#      DB_USERNAME: admin
+#      DB_PASSWORD: admin
+#    depends_on:
+#      - db
+#    networks:
+#      - app-network
 
   # ─── Order Service (DDD) ──────────────────────────
   order-service:
@@ -99,7 +99,7 @@ services:
 
   # ─── Payment Service (DDD) ───────────────────────
   payment-service:
-    build: ./services/payment-service/application
+    build: ./services/payment-service
     ports:
       - "8085:8085"
     environment:

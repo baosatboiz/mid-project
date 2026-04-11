@@ -28,7 +28,7 @@ public class InventoryItemJpaEntity {
     private boolean active;
 
     @Version
-    @Column(name = "version", nullable = false)
+    @Column(name = "version")
     private Long version;
 
     @CreationTimestamp

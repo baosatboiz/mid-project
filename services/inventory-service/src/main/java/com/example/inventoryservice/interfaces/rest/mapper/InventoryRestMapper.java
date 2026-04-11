@@ -7,10 +7,12 @@ import com.example.inventoryservice.application.command.ReserveInventoryCommand;
 import com.example.inventoryservice.application.result.InventorySnapshotResult;
 import com.example.inventoryservice.application.result.ReservationItemResult;
 import com.example.inventoryservice.application.result.ReservationResult;
+import com.example.inventoryservice.application.command.StockInCommand;
 import com.example.inventoryservice.interfaces.rest.dto.request.ConfirmRequest;
 import com.example.inventoryservice.interfaces.rest.dto.request.ReleaseRequest;
 import com.example.inventoryservice.interfaces.rest.dto.request.ReservationItemRequest;
 import com.example.inventoryservice.interfaces.rest.dto.request.ReserveRequest;
+import com.example.inventoryservice.interfaces.rest.dto.request.StockInRequest;
 import com.example.inventoryservice.interfaces.rest.dto.response.InventorySnapshotResponse;
 import com.example.inventoryservice.interfaces.rest.dto.response.ReservationItemResponse;
 import com.example.inventoryservice.interfaces.rest.dto.response.ReservationResponse;
@@ -34,6 +36,16 @@ public class InventoryRestMapper {
 
     public ReleaseReservationCommand toCommand(String idempotencyKey, ReleaseRequest request) {
         return new ReleaseReservationCommand(idempotencyKey, request.getOrderId(), request.getReason());
+    }
+
+    public StockInCommand toCommand(StockInRequest request) {
+        return new StockInCommand(
+            request.getProductId(),
+            request.getQuantity(),
+            request.getReferenceCode(),
+            request.getNote(),
+            request.getPerformedBy()
+        );
     }
 
     public InventorySnapshotResponse toResponse(InventorySnapshotResult result) {

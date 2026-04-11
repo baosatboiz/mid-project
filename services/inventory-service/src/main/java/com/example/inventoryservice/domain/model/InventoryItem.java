@@ -44,6 +44,11 @@ public class InventoryItem {
         return new InventoryItem(productId, availableStock, reservedStock, active, version, createdAt, updatedAt);
     }
 
+    public static InventoryItem create(String productId) {
+        LocalDateTime now = LocalDateTime.now();
+        return new InventoryItem(productId, 0, 0, true, null, now, now);
+    }
+
     public void reserve(long quantity) {
         if (quantity <= 0) {
             throw new IllegalArgumentException("quantity must be greater than 0");
@@ -76,6 +81,16 @@ public class InventoryItem {
         }
 
         reservedStock -= quantity;
+        availableStock += quantity;
+    }
+
+    public void stockIn(long quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("quantity must be greater than 0");
+        }
+        if (!active) {
+            throw new IllegalStateException("Cannot stock in to inactive product");
+        }
         availableStock += quantity;
     }
 

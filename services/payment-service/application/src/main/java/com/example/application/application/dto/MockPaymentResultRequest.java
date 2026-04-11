@@ -7,10 +7,12 @@ import lombok.Setter;
 @Getter
 @Setter
 public class MockPaymentResultRequest {
-    @NotBlank
     private String paymentId;
 
-    @NotBlank
+    private String orderId;
+
+    private Boolean success;
+
     private String status;
 
     private String transactionId;

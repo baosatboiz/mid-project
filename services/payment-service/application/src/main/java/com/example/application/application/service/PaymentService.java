@@ -27,10 +27,14 @@ public class PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final PaymentEventRepository paymentEventRepository;
+    private final com.example.application.infrastructure.camunda.CamundaClient camundaClient;
 
-    public PaymentService(PaymentRepository paymentRepository, PaymentEventRepository paymentEventRepository) {
+    public PaymentService(PaymentRepository paymentRepository, 
+                          PaymentEventRepository paymentEventRepository,
+                          com.example.application.infrastructure.camunda.CamundaClient camundaClient) {
         this.paymentRepository = paymentRepository;
         this.paymentEventRepository = paymentEventRepository;
+        this.camundaClient = camundaClient;
     }
 
     @Transactional
@@ -56,10 +60,24 @@ public class PaymentService {
 
     @Transactional
     public PaymentDetailResponse mockResult(MockPaymentResultRequest request) {
-        Payment payment = paymentRepository.findByPaymentId(request.getPaymentId())
-            .orElseThrow(() -> new AppException(7001, "Payment not found"));
+        Payment payment;
+        if (request.getPaymentId() != null && !request.getPaymentId().isBlank()) {
+            payment = paymentRepository.findByPaymentId(request.getPaymentId())
+                .orElseThrow(() -> new AppException(7001, "Payment not found"));
+        } else if (request.getOrderId() != null && !request.getOrderId().isBlank()) {
+            payment = paymentRepository.findByOrderId(request.getOrderId())
+                .orElseThrow(() -> new AppException(7001, "Payment for order not found"));
+        } else {
+            throw new AppException(4000, "OrderId or PaymentId is required");
+        }
 
-        String normalizedStatus = normalizeResultStatus(request.getStatus());
+        String normalizedStatus;
+        if (request.getSuccess() != null) {
+            normalizedStatus = request.getSuccess() ? STATUS_SUCCEEDED : STATUS_FAILED;
+        } else {
+            normalizedStatus = normalizeResultStatus(request.getStatus());
+        }
+
         if (!STATUS_PENDING.equals(payment.getStatus())) {
             return toDetailResponse(payment);
         }
@@ -70,6 +88,10 @@ public class PaymentService {
         paymentRepository.save(payment);
 
         addEvent(payment, normalizedStatus, buildResultDescription(payment));
+
+        // Notify Camunda
+        camundaClient.correlatePaymentResult(payment.getOrderId(), STATUS_SUCCEEDED.equals(normalizedStatus));
+
         return toDetailResponse(payment);
     }
 
