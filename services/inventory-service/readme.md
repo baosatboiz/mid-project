@@ -1,24 +1,46 @@
-# Dịch vụ Tồn kho
+﻿# Dịch vụ Tồn kho
 
-Dịch vụ Tồn kho quản lý số lượng tồn theo `productId` và xử lý các bước `reserve`, `confirm`, `release` trong luồng Saga.
+`inventory-service` hiện được refactor theo cấu trúc DDD 4 lớp:
+
+- `domain`: aggregate `InventoryItem`, `InventoryReservation`, `InventoryHistory` và các rule reserve/confirm/release.
+- `application`: use case, command/result và mapping giữa use case với domain.
+- `infrastructure`: JPA entity, Spring Data repository và adapter triển khai domain port.
+- `interfaces`: REST controller, DTO HTTP và exception mapping.
+
+Service này thuộc **Inventory Management Context**, chịu trách nhiệm giữ hàng, xác nhận trừ kho, hoàn kho an toàn và đảm bảo idempotency cho các thao tác trong Saga checkout.
 
 ## Chức năng chính
 
-- `GET /health`: Kiểm tra service đang hoạt động.
-- `GET /api/v1/inventory/{productId}`: Lấy snapshot tồn kho của một sản phẩm.
-- `POST /api/v1/inventory/reserve`: Giữ chỗ tồn kho cho một order.
-- `POST /api/v1/inventory/confirm`: Xác nhận reservation sau khi thanh toán thành công.
-- `POST /api/v1/inventory/release`: Trả lại tồn kho khi cần rollback hoặc compensation.
+- `GET /health`: kiểm tra service hoạt động.
+- `GET /api/v1/inventory/{productId}`: lấy snapshot tồn kho hiện tại.
+- `POST /api/v1/inventory/reserve`: giữ hàng cho một order.
+- `POST /api/v1/inventory/confirm`: xác nhận reservation sau khi thanh toán thành công.
+- `POST /api/v1/inventory/release`: hoàn trả stock khi cần rollback.
 
-Lưu ý: ba endpoint Saga bắt buộc gửi header `Idempotency-Key`.
+## Quy tắc nghiệp vụ chính
 
-## Công nghệ
+- Stock không được âm.
+- `reserve`, `confirm`, `release` đều yêu cầu header `Idempotency-Key`.
+- Reservation chỉ có 3 trạng thái persisted:
+  - `RESERVED`
+  - `CONFIRMED`
+  - `RELEASED`
+- Idempotency được bảo đảm bằng:
+  - `orderId` trong reservation
+  - `idempotencyKey + eventType` trong `inventory_history`
+- Event lịch sử dùng past tense theo tài liệu DDD:
+  - `InventoryReserved`
+  - `InventoryConfirmed`
+  - `InventoryReleased`
 
-- Java 17
-- Spring Boot 3.4.3
-- Spring Data JPA
-- PostgreSQL
-- Maven Wrapper
+## Cấu trúc dữ liệu
+
+Service sở hữu các bảng:
+
+- `inventory_item`
+- `inventory_reservation`
+- `inventory_reservation_item`
+- `inventory_history`
 
 ## Chạy local
 
@@ -26,17 +48,16 @@ Lưu ý: ba endpoint Saga bắt buộc gửi header `Idempotency-Key`.
 
 - Java 17
 - PostgreSQL đang chạy
-- Tạo database `inventory_db` nếu bạn muốn dùng giá trị mặc định của service
+- Có database `inventory_db`
 
 ### Biến môi trường
 
-Service đọc các biến sau:
-
-- `DB_HOST` (mặc định: `localhost`)
-- `DB_PORT` (mặc định: `5432`)
-- `DB_NAME` (mặc định: `inventory_db`)
-- `DB_USERNAME` (mặc định: `admin`)
-- `DB_PASSWORD` (mặc định: `admin`)
+- `SERVER_PORT` mặc định `8084`
+- `DB_HOST` mặc định `localhost`
+- `DB_PORT` mặc định `5432`
+- `DB_NAME` mặc định `inventory_db`
+- `DB_USERNAME` mặc định `admin`
+- `DB_PASSWORD` mặc định `admin`
 
 ### Chạy bằng Maven Wrapper
 
@@ -52,9 +73,9 @@ macOS/Linux:
 ./mvnw spring-boot:run
 ```
 
-Service mặc định chạy ở `http://localhost:8082`.
+Service mặc định chạy tại `http://localhost:8084`.
 
-### Build jar
+### Build
 
 Windows:
 
@@ -68,7 +89,7 @@ macOS/Linux:
 ./mvnw clean package
 ```
 
-### Chạy test
+### Test
 
 Windows:
 
@@ -82,16 +103,18 @@ macOS/Linux:
 ./mvnw test
 ```
 
-## Chạy bằng Docker Compose
+## Docker
 
-Repo đã có `Dockerfile` riêng cho `inventory-service` và entry trong `docker-compose.yml`. Để chạy riêng database và inventory service:
+Service đã có `Dockerfile` riêng. Trong `docker-compose.yml`, service được map ra host port `8084`.
+
+Chạy riêng database và inventory-service:
 
 ```bash
 docker compose up --build db inventory-service
 ```
 
-## Ghi chú cấu hình
+## Ghi chú triển khai
 
-- `application.properties` đang đặt `server.port=8082`.
-- Service dùng `DB_USERNAME`, không dùng `DB_USER`.
-- `spring.jpa.hibernate.ddl-auto=create` sẽ tạo lại schema mới khi service khởi động.
+- `spring.jpa.hibernate.ddl-auto=create` đang được dùng cho môi trường dev hiện tại.
+- HTTP status cho reserve khi thiếu hàng là `409 Conflict`.
+- `GET /health` trả JSON `{"status":"ok"}` theo chuẩn tài liệu chung.

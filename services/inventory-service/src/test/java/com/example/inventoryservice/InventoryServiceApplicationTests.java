@@ -1,8 +1,9 @@
 package com.example.inventoryservice;
 
-import com.example.inventoryservice.entity.InventoryItem;
-import com.example.inventoryservice.repository.InventoryItemRepository;
-import com.example.inventoryservice.repository.InventoryReservationRepository;
+import com.example.inventoryservice.infrastructure.persistence.entity.InventoryItemJpaEntity;
+import com.example.inventoryservice.infrastructure.persistence.repository.SpringDataInventoryHistoryRepository;
+import com.example.inventoryservice.infrastructure.persistence.repository.SpringDataInventoryItemRepository;
+import com.example.inventoryservice.infrastructure.persistence.repository.SpringDataInventoryReservationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,26 +25,24 @@ class InventoryServiceApplicationTests {
     private MockMvc mockMvc;
 
     @Autowired
-    private InventoryItemRepository inventoryItemRepository;
+    private SpringDataInventoryItemRepository inventoryItemRepository;
 
     @Autowired
-    private InventoryReservationRepository inventoryReservationRepository;
+    private SpringDataInventoryReservationRepository inventoryReservationRepository;
+
+    @Autowired
+    private SpringDataInventoryHistoryRepository inventoryHistoryRepository;
 
     @BeforeEach
     void setUp() {
+        inventoryHistoryRepository.deleteAll();
         inventoryReservationRepository.deleteAll();
         inventoryItemRepository.deleteAll();
     }
 
     @Test
     void getInventorySnapshotShouldWork() throws Exception {
-        // Seed data via Repository directly
-        inventoryItemRepository.save(InventoryItem.builder()
-            .productId("P01")
-            .availableStock(100L)
-            .reservedStock(0L)
-            .active(true)
-            .build());
+        inventoryItemRepository.save(seedItem("P01", 100L));
 
         mockMvc.perform(get("/api/v1/inventory/P01"))
             .andExpect(status().isOk())
@@ -53,52 +52,37 @@ class InventoryServiceApplicationTests {
 
     @Test
     void reserveAndConfirmShouldWork() throws Exception {
-        // Seed data
-        inventoryItemRepository.save(InventoryItem.builder()
-            .productId("P01")
-            .availableStock(100L)
-            .reservedStock(0L)
-            .active(true)
-            .build());
+        inventoryItemRepository.save(seedItem("P01", 100L));
 
-        String reservePayload = """
-            {
-              "orderId": "ORDER_123",
-              "items": [
-                {
-                  "productId": "P01",
-                  "quantity": 5
-                }
-              ],
-              "note": "checkout"
-            }
-            """;
-
-        // Reserve
-        mockMvc.perform(
-                post("/api/v1/inventory/reserve")
-                    .header("Idempotency-Key", "ORDER_123")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(reservePayload)
-            )
+        mockMvc.perform(post("/api/v1/inventory/reserve")
+                .header("Idempotency-Key", "ORDER_123")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "orderId": "ORDER_123",
+                      "items": [
+                        {
+                          "productId": "P01",
+                          "quantity": 5
+                        }
+                      ],
+                      "note": "checkout"
+                    }
+                    """))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.status").value("RESERVED"));
 
-        // Confirm
-        mockMvc.perform(
-                post("/api/v1/inventory/confirm")
-                    .header("Idempotency-Key", "ORDER_123")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("""
-                        {
-                          "orderId": "ORDER_123"
-                        }
-                        """)
-            )
+        mockMvc.perform(post("/api/v1/inventory/confirm")
+                .header("Idempotency-Key", "ORDER_123")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "orderId": "ORDER_123"
+                    }
+                    """))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.status").value("CONFIRMED"));
 
-        // Final Stock Check
         mockMvc.perform(get("/api/v1/inventory/P01"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.availableStock").value(95))
@@ -108,51 +92,71 @@ class InventoryServiceApplicationTests {
 
     @Test
     void releaseShouldRestoreStock() throws Exception {
-        inventoryItemRepository.save(InventoryItem.builder()
-            .productId("P02")
-            .availableStock(20L)
-            .reservedStock(0L)
-            .active(true)
-            .build());
+        inventoryItemRepository.save(seedItem("P02", 20L));
 
-        // Reserve
-        mockMvc.perform(
-                post("/api/v1/inventory/reserve")
-                    .header("Idempotency-Key", "ORDER_456")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("""
+        mockMvc.perform(post("/api/v1/inventory/reserve")
+                .header("Idempotency-Key", "ORDER_456")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "orderId": "ORDER_456",
+                      "items": [
                         {
-                          "orderId": "ORDER_456",
-                          "items": [
-                            {
-                              "productId": "P02",
-                              "quantity": 4
-                            }
-                          ]
+                          "productId": "P02",
+                          "quantity": 4
                         }
-                        """)
-            )
+                      ]
+                    }
+                    """))
             .andExpect(status().isOk());
 
-        // Release
-        mockMvc.perform(
-                post("/api/v1/inventory/release")
-                    .header("Idempotency-Key", "ORDER_456")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("""
-                        {
-                          "orderId": "ORDER_456",
-                          "reason": "payment failed"
-                        }
-                        """)
-            )
+        mockMvc.perform(post("/api/v1/inventory/release")
+                .header("Idempotency-Key", "ORDER_456")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "orderId": "ORDER_456",
+                      "reason": "payment failed"
+                    }
+                    """))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.status").value("RELEASED"));
 
-        // Check Restoration
         mockMvc.perform(get("/api/v1/inventory/P02"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.availableStock").value(20))
+            .andExpect(jsonPath("$.result.reservedStock").value(0))
             .andExpect(jsonPath("$.result.totalStock").value(20));
+    }
+
+    @Test
+    void reserveShouldReturnConflictWhenStockIsInsufficient() throws Exception {
+        inventoryItemRepository.save(seedItem("P03", 1L));
+
+        mockMvc.perform(post("/api/v1/inventory/reserve")
+                .header("Idempotency-Key", "ORDER_789")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "orderId": "ORDER_789",
+                      "items": [
+                        {
+                          "productId": "P03",
+                          "quantity": 2
+                        }
+                      ]
+                    }
+                    """))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value(4001));
+    }
+
+    private InventoryItemJpaEntity seedItem(String productId, long availableStock) {
+        InventoryItemJpaEntity entity = new InventoryItemJpaEntity();
+        entity.setProductId(productId);
+        entity.setAvailableStock(availableStock);
+        entity.setReservedStock(0L);
+        entity.setActive(true);
+        return entity;
     }
 }

@@ -1,14 +1,14 @@
-openapi: 3.0.3
+﻿openapi: 3.0.3
 info:
   title: API Dịch vụ Tồn kho
-  version: 1.0.0
+  version: 2.0.0
   description: |
-    API quản lý tồn kho và reservation cho luồng Saga.
-    Tài liệu này chỉ mô tả các endpoint đang tồn tại trong code hiện tại.
+    API của Inventory Management Context sau khi refactor theo DDD.
+    Service quản lý snapshot tồn kho, reservation và inventory history cho luồng Saga checkout.
 
 servers:
-  - url: http://localhost:8082
-    description: Inventory Service chạy trực tiếp ở môi trường local
+  - url: http://localhost:8084
+    description: Inventory Service chạy local
 
 components:
   parameters:
@@ -25,7 +25,7 @@ components:
       required: true
       schema:
         type: string
-      description: Header bắt buộc cho các endpoint reserve, confirm và release
+      description: Khóa idempotency cho reserve, confirm và release
 
   schemas:
     ApiResponse:
@@ -33,36 +33,12 @@ components:
       properties:
         code:
           type: integer
-          description: |
-            Mã nội bộ của service.
-            - 1000: Thành công
-            - 4000: Dữ liệu đầu vào không hợp lệ
-            - 4001: Không đủ tồn kho
-            - 4002: Trạng thái reservation không hợp lệ
-            - 4003: Thiếu header Idempotency-Key
-            - 4040: Không tìm thấy inventory
-            - 4041: Không tìm thấy reservation
-            - 9999: Lỗi không phân loại
           example: 1000
         message:
           type: string
           example: Operation successful
         result:
-          type: object
           nullable: true
-
-    ErrorResponse:
-      allOf:
-        - $ref: '#/components/schemas/ApiResponse'
-        - type: object
-          properties:
-            result:
-              type: object
-              nullable: true
-          example:
-            code: 4001
-            message: Insufficient stock for products [P01]
-            result: null
 
     HealthResponse:
       type: object
@@ -71,13 +47,28 @@ components:
           type: string
           example: ok
 
+    ErrorResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          example:
+            code: 4001
+            message: Insufficient stock for products [P01]
+            result: null
+
     InventoryStatus:
       type: string
-      enum: [IN_STOCK, OUT_OF_STOCK, INACTIVE]
+      enum:
+        - IN_STOCK
+        - OUT_OF_STOCK
+        - INACTIVE
 
     ReservationStatus:
       type: string
-      enum: [RESERVED, CONFIRMED, RELEASED]
+      enum:
+        - RESERVED
+        - CONFIRMED
+        - RELEASED
 
     InventorySnapshot:
       type: object
@@ -109,7 +100,9 @@ components:
 
     ReservationItemRequest:
       type: object
-      required: [productId, quantity]
+      required:
+        - productId
+        - quantity
       properties:
         productId:
           type: string
@@ -122,7 +115,9 @@ components:
 
     ReserveRequest:
       type: object
-      required: [orderId, items]
+      required:
+        - orderId
+        - items
       properties:
         orderId:
           type: string
@@ -135,11 +130,12 @@ components:
         note:
           type: string
           nullable: true
-          example: Giữ hàng cho bước thanh toán
+          example: checkout
 
     ConfirmRequest:
       type: object
-      required: [orderId]
+      required:
+        - orderId
       properties:
         orderId:
           type: string
@@ -147,7 +143,8 @@ components:
 
     ReleaseRequest:
       type: object
-      required: [orderId]
+      required:
+        - orderId
       properties:
         orderId:
           type: string
@@ -155,7 +152,7 @@ components:
         reason:
           type: string
           nullable: true
-          example: Thanh toán thất bại
+          example: payment failed
 
     ReservationItem:
       type: object
@@ -233,7 +230,8 @@ paths:
               schema:
                 allOf:
                   - $ref: '#/components/schemas/ApiResponse'
-                  - properties:
+                  - type: object
+                    properties:
                       result:
                         $ref: '#/components/schemas/InventorySnapshot'
         '404':
@@ -253,7 +251,6 @@ paths:
     post:
       tags: [Saga]
       summary: Reserve tồn kho cho order
-      description: Header `Idempotency-Key` là bắt buộc.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKeyParam'
       requestBody:
@@ -264,23 +261,30 @@ paths:
               $ref: '#/components/schemas/ReserveRequest'
       responses:
         '200':
-          description: Reserve thành công
+          description: Reserve thành công hoặc idempotent trả kết quả cũ
           content:
             application/json:
               schema:
                 allOf:
                   - $ref: '#/components/schemas/ApiResponse'
-                  - properties:
+                  - type: object
+                    properties:
                       result:
                         $ref: '#/components/schemas/ReservationResult'
         '400':
-          description: Validation lỗi (`4000`), thiếu header (`4003`) hoặc không đủ hàng (`4001`)
+          description: Validation lỗi (`4000`) hoặc thiếu header (`4003`)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Không tìm thấy inventory, code `4040`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Không đủ hàng, code `4001`
           content:
             application/json:
               schema:
@@ -296,7 +300,6 @@ paths:
     post:
       tags: [Saga]
       summary: Xác nhận reservation
-      description: Header `Idempotency-Key` là bắt buộc.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKeyParam'
       requestBody:
@@ -307,23 +310,30 @@ paths:
               $ref: '#/components/schemas/ConfirmRequest'
       responses:
         '200':
-          description: Confirm thành công
+          description: Confirm thành công hoặc idempotent trả kết quả cũ
           content:
             application/json:
               schema:
                 allOf:
                   - $ref: '#/components/schemas/ApiResponse'
-                  - properties:
+                  - type: object
+                    properties:
                       result:
                         $ref: '#/components/schemas/ReservationResult'
         '400':
-          description: Validation lỗi (`4000`), thiếu header (`4003`) hoặc sai trạng thái (`4002`)
+          description: Validation lỗi (`4000`) hoặc thiếu header (`4003`)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Không tìm thấy reservation, code `4041`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Trạng thái reservation không hợp lệ, code `4002`
           content:
             application/json:
               schema:
@@ -338,8 +348,7 @@ paths:
   /api/v1/inventory/release:
     post:
       tags: [Saga]
-      summary: Giải phóng reservation
-      description: Header `Idempotency-Key` là bắt buộc.
+      summary: Hoàn kho cho reservation
       parameters:
         - $ref: '#/components/parameters/IdempotencyKeyParam'
       requestBody:
@@ -350,23 +359,30 @@ paths:
               $ref: '#/components/schemas/ReleaseRequest'
       responses:
         '200':
-          description: Release thành công
+          description: Release thành công hoặc idempotent trả kết quả cũ
           content:
             application/json:
               schema:
                 allOf:
                   - $ref: '#/components/schemas/ApiResponse'
-                  - properties:
+                  - type: object
+                    properties:
                       result:
                         $ref: '#/components/schemas/ReservationResult'
         '400':
-          description: Validation lỗi (`4000`), thiếu header (`4003`) hoặc sai trạng thái (`4002`)
+          description: Validation lỗi (`4000`) hoặc thiếu header (`4003`)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Không tìm thấy reservation, code `4041`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Trạng thái reservation không hợp lệ, code `4002`
           content:
             application/json:
               schema:
