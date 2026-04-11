@@ -18,7 +18,7 @@ server:
 
 services:
   product:
-    url: ${PRODUCT_SERVICE_URL:http://service-b:5000}
+    url: ${PRODUCT_SERVICE_URL:http://product-service:8082}
   identity:
     url: ${IDENTITY_SERVICE_URL:http://identity-service:8081}
 
