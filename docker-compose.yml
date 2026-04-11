@@ -1,98 +1,165 @@
-# Docker Compose - Multi-container orchestration
-# Run: docker compose up --build
+version: '3.8'
 
 services:
+  # ─── Frontend ───────────────────────────────────────
   frontend:
     build: ./frontend
     ports:
-      - "${FRONTEND_PORT:-3000}:3000"
+      - "3000:3000"
     depends_on:
       - gateway
     networks:
       - app-network
 
+  # ─── API Gateway ────────────────────────────────────
   gateway:
     build: ./gateway
     ports:
-      - "${GATEWAY_PORT:-8080}:8000"
+      - "8080:8000"
+    environment:
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+      PRODUCT_SERVICE_URL: http://product-service:8082
+      ORDER_SERVICE_URL: http://order-service:8083
+      INVENTORY_SERVICE_URL: http://inventory-service:8084
+      PAYMENT_SERVICE_URL: http://payment-service:8085
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-placeholder}
     depends_on:
       - identity-service
       - product-service
+      - order-service
+      - inventory-service
       - payment-service
-    environment:
-      PRODUCT_SERVICE_URL: http://product-service:8082
-      IDENTITY_SERVICE_URL: http://identity-service:8081
-      PAYMENT_SERVICE_URL: http://payment-service:8085
-      JWT_SECRET: ${JWT_SECRET:-dev-placeholder-change-me}
     networks:
       - app-network
 
+  # ─── Identity Service ──────────────────────────────
   identity-service:
     build: ./services/identity-service/application
     ports:
-      - "${IDENTITY_SERVICE_PORT:-8081}:8081"
-    env_file:
-      - .env
-    depends_on:
-      - postgres
+      - "8081:8081"
     environment:
-      SERVER_PORT: 8081
-      DB_HOST: postgres
+      DB_HOST: db
       DB_PORT: 5432
-      DB_USER: admin
-      DB_PASSWORD: password
       DB_NAME: identity_db
+      DB_USERNAME: admin
+      DB_PASSWORD: admin
+    depends_on:
+      - db
     networks:
       - app-network
 
+  # ─── Product Service ──────────────────────────────
   product-service:
-    build: ./services/product-service
+    build: ./services/product-service/application
     ports:
-      - "${PRODUCT_SERVICE_PORT:-8082}:8082"
-    env_file:
-      - .env
-    depends_on:
-      - postgres
+      - "8082:8082"
     environment:
-      SERVER_PORT: 8082
-      DB_HOST: postgres
+      DB_HOST: db
       DB_PORT: 5432
-      DB_USER: admin
-      DB_PASSWORD: password
       DB_NAME: product_db
-    networks:
-      - app-network
-
-  payment-service:
-    build: ./services/payment-service
-    ports:
-      - "${PAYMENT_SERVICE_PORT:-8085}:8085"
-    env_file:
-      - .env
+      DB_USERNAME: admin
+      DB_PASSWORD: admin
     depends_on:
-      - postgres
-    environment:
-      SERVER_PORT: 8085
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_USER: admin
-      DB_PASSWORD: password
-      DB_NAME: ${PAYMENT_DB_NAME:-payment_db}
+      - db
     networks:
       - app-network
 
-  postgres:
-    image: postgres:15-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${DB_USER:-admin}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
-      POSTGRES_DB: ${POSTGRES_DB:-postgres}
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+  # ─── Order Service (DDD) ──────────────────────────
+  order-service:
+    build: ./services/order-service
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "8083:8083"
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: order_db
+      DB_USERNAME: admin
+      DB_PASSWORD: admin
+      ORCHESTRATION_SERVICE_URL: http://orchestration-service:8086
+    depends_on:
+      - db
+    networks:
+      - app-network
+
+  # ─── Inventory Service (DDD) ──────────────────────
+  inventory-service:
+    build: ./services/inventory-service
+    ports:
+      - "8084:8084"
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: inventory_db
+      DB_USERNAME: admin
+      DB_PASSWORD: admin
+    depends_on:
+      - db
+    networks:
+      - app-network
+
+  # ─── Payment Service (DDD) ───────────────────────
+  payment-service:
+    build: ./services/payment-service/application
+    ports:
+      - "8085:8085"
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: payment_db
+      DB_USERNAME: admin
+      DB_PASSWORD: admin
+      ORCHESTRATION_SERVICE_URL: http://orchestration-service:8086
+    depends_on:
+      - db
+    networks:
+      - app-network
+
+  # ─── Orchestration Service (Camunda) ───────────────
+  orchestration-service:
+    build: ./services/orchestration-service
+    ports:
+      - "8086:8086"
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: camunda_db
+      DB_USERNAME: admin
+      DB_PASSWORD: admin
+    depends_on:
+      - db
+    networks:
+      - app-network
+
+  # ─── Workflow Worker ───────────────────────────────
+  workflow-worker:
+    build: ./services/workflow-worker
+    ports:
+      - "8087:8087"
+    environment:
+      CAMUNDA_ENGINE_REST_URL: http://orchestration-service:8086/engine-rest
+      ORDER_SERVICE_BASE_URL: http://order-service:8083
+      INVENTORY_SERVICE_BASE_URL: http://inventory-service:8084
+      PAYMENT_SERVICE_BASE_URL: http://payment-service:8085
+    depends_on:
+      - orchestration-service
+      - order-service
+      - inventory-service
+      - payment-service
+    networks:
+      - app-network
+
+  # ─── Shared Database ──────────────────────────────
+  db:
+    image: postgres:15-alpine
+    container_name: app-db
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
     networks:
       - app-network
 
@@ -101,4 +168,4 @@ networks:
     driver: bridge
 
 volumes:
-  postgres-data:
+  db-data:
