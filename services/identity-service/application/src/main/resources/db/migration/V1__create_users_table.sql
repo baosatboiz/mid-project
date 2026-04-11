@@ -1,4 +1,4 @@
--- Create users table according to UserResult schema (see OpenAPI spec).
+-- Create users table for identity service base model.
 -- Note: roles are stored in a separate table to support List<String> persistence.
 
 CREATE TABLE IF NOT EXISTS users (

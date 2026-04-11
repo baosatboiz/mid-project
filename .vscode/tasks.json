@@ -1,0 +1,59 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "compose-config-check",
+			"type": "shell",
+			"command": "docker",
+			"args": [
+				"compose",
+				"config"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "identity-service-compile-check",
+			"type": "shell",
+			"command": "./mvnw",
+			"args": [
+				"-q",
+				"-DskipTests",
+				"compile"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "identity-service-compile-check",
+			"type": "shell",
+			"command": "services\\identity-service\\application\\mvnw.cmd",
+			"args": [
+				"-q",
+				"-DskipTests",
+				"compile"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "compose-build-identityservice",
+			"type": "shell",
+			"command": "docker",
+			"args": [
+				"compose",
+				"build",
+				"identityservice"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "compose-build-identity-service",
+			"type": "shell",
+			"command": "docker",
+			"args": [
+				"compose",
+				"build",
+				"identity-service"
+			],
+			"isBackground": false
+		}
+	]
+}
