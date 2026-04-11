@@ -1,0 +1,33 @@
+openapi: 3.0.3
+info:
+  title: API Dịch vụ Workflow Worker
+  version: 1.0.0
+  description: |
+    `workflow-worker` là service poll Camunda External Task và gọi các service downstream.
+    Service này hiện không expose business API công khai; endpoint tự viết duy nhất là health check.
+
+servers:
+  - url: http://localhost:8087
+    description: Workflow Worker chạy trực tiếp ở môi trường local
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+
+paths:
+  /health:
+    get:
+      tags: [Sức khỏe]
+      summary: Kiểm tra trạng thái service
+      responses:
+        '200':
+          description: Service đang hoạt động
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'

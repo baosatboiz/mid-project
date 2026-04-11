@@ -1,0 +1,261 @@
+openapi: 3.0.3
+info:
+  title: API Dịch vụ Điều phối Camunda
+  version: 1.0.0
+  description: |
+    API nội bộ của `orchestration-service` để khởi động và correlate tiến trình checkout.
+    Spec này chỉ mô tả các endpoint tự viết của service.
+    Bộ endpoint Camunda chuẩn dưới `/engine-rest` và webapp `/camunda` không được liệt kê đầy đủ trong tài liệu này.
+
+servers:
+  - url: http://localhost:8086
+    description: Orchestration Service chạy trực tiếp ở môi trường local
+
+components:
+  schemas:
+    ApiResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          description: |
+            Mã nội bộ của service.
+            - 1000: Thành công
+            - 4000: Dữ liệu đầu vào không hợp lệ
+            - 4040: Không tìm thấy process active
+            - 4090: Có nhiều process active cho cùng một order
+            - 4091: Process không ở trạng thái chờ payment result
+            - 9999: Lỗi không phân loại
+          example: 1000
+        message:
+          type: string
+          example: Operation successful
+        result:
+          type: object
+          nullable: true
+
+    ErrorResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            result:
+              type: object
+              nullable: true
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+
+    CheckoutItemRequest:
+      type: object
+      required: [productId, quantity, price]
+      properties:
+        productId:
+          type: string
+          example: P01
+        quantity:
+          type: integer
+          minimum: 1
+          example: 2
+        price:
+          type: number
+          format: double
+          minimum: 0.01
+          example: 99500
+
+    CheckoutStartRequest:
+      type: object
+      required: [orderId, userId, totalAmount, items]
+      properties:
+        orderId:
+          type: string
+          example: ORDER_001
+        userId:
+          type: string
+          example: user-01
+        totalAmount:
+          type: number
+          format: double
+          minimum: 0.01
+          example: 199000
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/CheckoutItemRequest'
+
+    CheckoutStartResponse:
+      type: object
+      properties:
+        processInstanceId:
+          type: string
+          example: 8f4c1772-8e8c-11ef-9b9d-0242ac120002
+        businessKey:
+          type: string
+          example: ORDER_001
+        processDefinitionKey:
+          type: string
+          example: checkout_orchestration
+        started:
+          type: boolean
+          example: true
+        state:
+          type: string
+          example: ACTIVE
+
+    PaymentResultRequest:
+      type: object
+      required: [orderId, success]
+      properties:
+        orderId:
+          type: string
+          example: ORDER_001
+        success:
+          type: boolean
+          example: true
+        transactionId:
+          type: string
+          nullable: true
+          example: TXN_001
+        reason:
+          type: string
+          nullable: true
+          example: Payment completed successfully
+
+    PaymentResultResponse:
+      type: object
+      properties:
+        processInstanceId:
+          type: string
+          example: 8f4c1772-8e8c-11ef-9b9d-0242ac120002
+        businessKey:
+          type: string
+          example: ORDER_001
+        processDefinitionKey:
+          type: string
+          example: checkout_orchestration
+        messageName:
+          type: string
+          example: PaymentResultReceived
+        correlated:
+          type: boolean
+          example: true
+        state:
+          type: string
+          example: ACTIVE
+
+paths:
+  /health:
+    get:
+      tags: [Sức khỏe]
+      summary: Kiểm tra trạng thái service
+      responses:
+        '200':
+          description: Service đang hoạt động
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /internal/v1/checkout/start:
+    post:
+      tags: [Checkout Nội bộ]
+      summary: Khởi động tiến trình checkout
+      description: |
+        Start process `checkout_orchestration` theo `orderId`.
+        Endpoint này idempotent theo `orderId`: nếu đã có process active thì không tạo thêm instance mới.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutStartRequest'
+      responses:
+        '201':
+          description: Start process mới thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - properties:
+                      result:
+                        $ref: '#/components/schemas/CheckoutStartResponse'
+        '200':
+          description: Process active đã tồn tại, không tạo mới
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - properties:
+                      result:
+                        $ref: '#/components/schemas/CheckoutStartResponse'
+        '400':
+          description: Validation lỗi, code `4000`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Có nhiều process active cho cùng một order, code `4090`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Lỗi không phân loại, code `9999`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /internal/v1/checkout/payment-result:
+    post:
+      tags: [Checkout Nội bộ]
+      summary: Correlate kết quả thanh toán vào process đang chạy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentResultRequest'
+      responses:
+        '200':
+          description: Correlate message thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - properties:
+                      result:
+                        $ref: '#/components/schemas/PaymentResultResponse'
+        '400':
+          description: Validation lỗi, code `4000`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Không tìm thấy process active theo `orderId`, code `4040`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Process không còn ở trạng thái chờ payment result, code `4091`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Lỗi không phân loại, code `9999`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'

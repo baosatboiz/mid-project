@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  id="Definitions_CheckoutOrchestration"
+                  targetNamespace="http://example.com/orchestration">
+  <bpmn:message id="Message_PaymentResultReceived" name="PaymentResultReceived" />
+  <bpmn:error id="Error_InventoryReserveFailed" errorCode="INVENTORY_RESERVE_FAILED" />
+
+  <bpmn:process id="checkout_orchestration" name="Checkout Orchestration" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_Checkout" name="Checkout started" />
+
+    <bpmn:serviceTask id="Activity_ReserveInventory"
+                      name="Reserve inventory"
+                      camunda:type="external"
+                      camunda:topic="reserve-inventory" />
+
+    <bpmn:boundaryEvent id="Boundary_InventoryReserveFailed"
+                        attachedToRef="Activity_ReserveInventory"
+                        cancelActivity="true">
+      <bpmn:errorEventDefinition errorRef="Error_InventoryReserveFailed" />
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="Activity_UpdateOrderCancelledInventory"
+                      name="Update order cancelled by inventory"
+                      camunda:type="external"
+                      camunda:topic="update-order-cancelled-inventory" />
+
+    <bpmn:endEvent id="EndEvent_CheckoutCancelledInventory" name="checkout_cancelled_inventory" />
+
+    <bpmn:serviceTask id="Activity_UpdateOrderStockReserved"
+                      name="Update order stock reserved"
+                      camunda:type="external"
+                      camunda:topic="update-order-stock-reserved" />
+
+    <bpmn:serviceTask id="Activity_InitiatePayment"
+                      name="Initiate payment"
+                      camunda:type="external"
+                      camunda:topic="initiate-payment" />
+
+    <bpmn:subProcess id="SubProcess_WaitForPaymentResult" name="Wait for payment result">
+      <bpmn:startEvent id="StartEvent_WaitForPayment" />
+      <bpmn:intermediateCatchEvent id="Event_WaitForPaymentMessage" name="PaymentResultReceived">
+        <bpmn:messageEventDefinition messageRef="Message_PaymentResultReceived" />
+      </bpmn:intermediateCatchEvent>
+      <bpmn:endEvent id="EndEvent_PaymentMessageReceived" />
+
+      <bpmn:sequenceFlow id="Flow_WaitStart_To_Message"
+                         sourceRef="StartEvent_WaitForPayment"
+                         targetRef="Event_WaitForPaymentMessage" />
+      <bpmn:sequenceFlow id="Flow_Message_To_SubProcessEnd"
+                         sourceRef="Event_WaitForPaymentMessage"
+                         targetRef="EndEvent_PaymentMessageReceived" />
+    </bpmn:subProcess>
+
+    <bpmn:boundaryEvent id="Boundary_PaymentTimeout"
+                        attachedToRef="SubProcess_WaitForPaymentResult"
+                        cancelActivity="true">
+      <bpmn:timerEventDefinition>
+        <bpmn:timeDuration>${paymentTimeoutIso}</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+
+    <bpmn:exclusiveGateway id="Gateway_PaymentResult" name="Payment success?" />
+
+    <bpmn:serviceTask id="Activity_UpdateOrderPaid"
+                      name="Update order paid"
+                      camunda:type="external"
+                      camunda:topic="update-order-paid" />
+
+    <bpmn:serviceTask id="Activity_ConfirmInventory"
+                      name="Confirm inventory"
+                      camunda:type="external"
+                      camunda:topic="confirm-inventory" />
+
+    <bpmn:serviceTask id="Activity_UpdateOrderConfirmed"
+                      name="Update order confirmed"
+                      camunda:type="external"
+                      camunda:topic="update-order-confirmed" />
+
+    <bpmn:endEvent id="EndEvent_CheckoutCompleted" name="checkout_completed" />
+
+    <bpmn:serviceTask id="Activity_ReleaseInventory"
+                      name="Release inventory"
+                      camunda:type="external"
+                      camunda:topic="release-inventory" />
+
+    <bpmn:serviceTask id="Activity_UpdateOrderCancelledPayment"
+                      name="Update order cancelled by payment"
+                      camunda:type="external"
+                      camunda:topic="update-order-cancelled-payment" />
+
+    <bpmn:endEvent id="EndEvent_CheckoutCancelledPayment" name="checkout_cancelled_payment" />
+
+    <bpmn:sequenceFlow id="Flow_Start_To_Reserve"
+                       sourceRef="StartEvent_Checkout"
+                       targetRef="Activity_ReserveInventory" />
+    <bpmn:sequenceFlow id="Flow_ReserveError_To_OrderCancelledInventory"
+                       sourceRef="Boundary_InventoryReserveFailed"
+                       targetRef="Activity_UpdateOrderCancelledInventory" />
+    <bpmn:sequenceFlow id="Flow_OrderCancelledInventory_To_End"
+                       sourceRef="Activity_UpdateOrderCancelledInventory"
+                       targetRef="EndEvent_CheckoutCancelledInventory" />
+    <bpmn:sequenceFlow id="Flow_Reserve_To_OrderStockReserved"
+                       sourceRef="Activity_ReserveInventory"
+                       targetRef="Activity_UpdateOrderStockReserved" />
+    <bpmn:sequenceFlow id="Flow_OrderStockReserved_To_InitiatePayment"
+                       sourceRef="Activity_UpdateOrderStockReserved"
+                       targetRef="Activity_InitiatePayment" />
+    <bpmn:sequenceFlow id="Flow_InitiatePayment_To_WaitForPayment"
+                       sourceRef="Activity_InitiatePayment"
+                       targetRef="SubProcess_WaitForPaymentResult" />
+    <bpmn:sequenceFlow id="Flow_WaitForPayment_To_Gateway"
+                       sourceRef="SubProcess_WaitForPaymentResult"
+                       targetRef="Gateway_PaymentResult" />
+    <bpmn:sequenceFlow id="Flow_PaymentTimeout_To_ReleaseInventory"
+                       sourceRef="Boundary_PaymentTimeout"
+                       targetRef="Activity_ReleaseInventory" />
+    <bpmn:sequenceFlow id="Flow_ReleaseInventory_To_OrderCancelledPayment"
+                       sourceRef="Activity_ReleaseInventory"
+                       targetRef="Activity_UpdateOrderCancelledPayment" />
+    <bpmn:sequenceFlow id="Flow_OrderCancelledPayment_To_End"
+                       sourceRef="Activity_UpdateOrderCancelledPayment"
+                       targetRef="EndEvent_CheckoutCancelledPayment" />
+    <bpmn:sequenceFlow id="Flow_Gateway_To_UpdateOrderPaid"
+                       sourceRef="Gateway_PaymentResult"
+                       targetRef="Activity_UpdateOrderPaid">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${paymentSuccess == true}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_Gateway_To_ReleaseInventory"
+                       sourceRef="Gateway_PaymentResult"
+                       targetRef="Activity_ReleaseInventory">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${paymentSuccess == false}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_UpdateOrderPaid_To_ConfirmInventory"
+                       sourceRef="Activity_UpdateOrderPaid"
+                       targetRef="Activity_ConfirmInventory" />
+    <bpmn:sequenceFlow id="Flow_ConfirmInventory_To_UpdateOrderConfirmed"
+                       sourceRef="Activity_ConfirmInventory"
+                       targetRef="Activity_UpdateOrderConfirmed" />
+    <bpmn:sequenceFlow id="Flow_UpdateOrderConfirmed_To_End"
+                       sourceRef="Activity_UpdateOrderConfirmed"
+                       targetRef="EndEvent_CheckoutCompleted" />
+  </bpmn:process>
+</bpmn:definitions>
