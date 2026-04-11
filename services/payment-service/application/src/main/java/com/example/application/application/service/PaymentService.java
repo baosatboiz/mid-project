@@ -9,13 +9,9 @@ import com.example.application.domain.model.PaymentEvent;
 import com.example.application.domain.exception.AppException;
 import com.example.application.domain.repository.PaymentEventRepository;
 import com.example.application.domain.repository.PaymentRepository;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
 
 import java.util.Comparator;
 import java.util.List;
@@ -31,23 +27,15 @@ public class PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final PaymentEventRepository paymentEventRepository;
-    private final RestTemplate restTemplate;
-    private final String orchestrationServiceUrl;
 
-    public PaymentService(
-            PaymentRepository paymentRepository,
-            PaymentEventRepository paymentEventRepository,
-            RestTemplateBuilder restTemplateBuilder,
-            @Value("${orchestration.service.url:http://orchestration-service:8086}") String orchestrationServiceUrl
-    ) {
+    public PaymentService(PaymentRepository paymentRepository, PaymentEventRepository paymentEventRepository) {
         this.paymentRepository = paymentRepository;
         this.paymentEventRepository = paymentEventRepository;
-        this.restTemplate = restTemplateBuilder.build();
-        this.orchestrationServiceUrl = orchestrationServiceUrl;
     }
 
     @Transactional
     public PaymentDetailResponse initiate(InitiatePaymentRequest request) {
+        // idempotency: return existing payment for the same orderId
         return paymentRepository.findByOrderId(request.getOrderId())
             .map(this::toDetailResponse)
             .orElseGet(() -> createPaymentSafe(request));
@@ -57,6 +45,9 @@ public class PaymentService {
         try {
             return createPayment(request);
         } catch (DataIntegrityViolationException e) {
+            // In case of concurrent requests creating payment for the same orderId, 
+            // the unique constraint on order_id will throw DataIntegrityViolationException.
+            // We catch it and fetch the payment created by the other thread.
             Payment payment = paymentRepository.findByOrderId(request.getOrderId())
                 .orElseThrow(() -> new AppException(5000, "Failed to retrieve concurrent payment creation"));
             return toDetailResponse(payment);
@@ -79,36 +70,8 @@ public class PaymentService {
         paymentRepository.save(payment);
 
         addEvent(payment, normalizedStatus, buildResultDescription(payment));
-        
-        // SAGA CALLBACK: Notify Orchestration Service
-        correlatePaymentResult(payment);
-        
         return toDetailResponse(payment);
     }
-
-    private void correlatePaymentResult(Payment payment) {
-        try {
-            restTemplate.postForEntity(
-                orchestrationServiceUrl + "/internal/v1/checkout/payment-result",
-                new OrchestrationPaymentResultRequest(
-                    payment.getOrderId(),
-                    STATUS_SUCCEEDED.equals(payment.getStatus()),
-                    payment.getTransactionId(),
-                    payment.getFailureReason()
-                ),
-                Object.class
-            );
-        } catch (RestClientException ex) {
-            // Log error
-        }
-    }
-
-    private record OrchestrationPaymentResultRequest(
-        String orderId,
-        boolean success,
-        String transactionId,
-        String reason
-    ) {}
 
     @Transactional(readOnly = true)
     public PaymentDetailResponse getPayment(String paymentId) {
