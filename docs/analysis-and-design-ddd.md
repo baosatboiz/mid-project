@@ -143,7 +143,7 @@ Nhóm các command và event liên quan quanh các business entity (aggregate) m
 |---|---|---|---|
 | UserAccount | RegisterAccount, Login, GetMyInfo | UserRegistered, UserAuthenticated | userId, username, email, passwordHash, status, roles |
 | SessionToken | Login, Logout | UserAuthenticated, UserLoggedOut | jti, subjectUserId, issueTime, expiryTime, blacklistStatus |
-| Product | QueryProducts, QueryProductDetail | ProductQueried | productId, name, description, price, stock, categoryId, images, isDeleted |
+| Product | QueryProducts, QueryProductDetail | ProductQueried | productId, name, description, price, categoryId, images, isDeleted |
 | Category | QueryProducts | CategoryReferenced | categoryId, categoryName |
 | Order | CreateOrder, UpdateOrderStatus | OrderCreated, OrderConfirmed, OrderPaymentFailed | orderId, userId, status, totalAmount, createdAt, updatedAt |
 | OrderItem | CreateOrder | OrderCreated | orderId, productId, quantity, price |
