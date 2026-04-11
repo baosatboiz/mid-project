@@ -1,24 +1,18 @@
-# Stage 1: Build the application using Maven
-FROM maven:3.9.6-eclipse-temurin-17 AS builder
-WORKDIR /app
+FROM maven:3.9.9-eclipse-temurin-17 AS build
 
-# Copy pom.xml and resolve dependencies
+WORKDIR /build
+
 COPY pom.xml .
-RUN mvn dependency:go-offline
+COPY src src
 
-# Copy the source code and build the application
-COPY src ./src
-RUN mvn clean package -DskipTests
+RUN mvn -B -DskipTests package
 
-# Stage 2: Create the final lightweight image
 FROM eclipse-temurin:17-jre-alpine
+
 WORKDIR /app
 
-# Copy the built JAR from the builder stage
-COPY --from=builder /app/target/*.jar app.jar
+COPY --from=build /build/target/inventory-service-0.0.1-SNAPSHOT.jar app.jar
 
-# Expose the default port
-EXPOSE 8082
+EXPOSE 8084
 
-# Start the application
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
