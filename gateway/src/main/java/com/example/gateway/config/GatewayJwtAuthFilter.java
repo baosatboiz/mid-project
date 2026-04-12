@@ -18,6 +18,7 @@ import reactor.core.publisher.Mono;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Set;
 import java.util.List;
 
 @Component
@@ -25,6 +26,12 @@ public class GatewayJwtAuthFilter implements GlobalFilter, Ordered {
 
     private static final String AUTH_USER_ID_HEADER = "X-Auth-User-Id";
     private static final String AUTH_USER_ROLES_HEADER = "X-Auth-User-Roles";
+    private static final Set<String> PUBLIC_EXACT_PATHS = Set.of(
+        "/health",
+        "/api/v1/auth/register",
+        "/api/v1/auth/login",
+        "/api/v1/products"
+    );
 
     private final SecretKey secretKey;
 
@@ -34,6 +41,7 @@ public class GatewayJwtAuthFilter implements GlobalFilter, Ordered {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        String path = exchange.getRequest().getPath().value();
         HttpHeaders requestHeaders = exchange.getRequest().getHeaders();
 
         // Prevent client-side spoofing of internal auth context headers.
@@ -43,6 +51,9 @@ public class GatewayJwtAuthFilter implements GlobalFilter, Ordered {
 
         String token = extractBearerToken(requestHeaders.getFirst(HttpHeaders.AUTHORIZATION));
         if (token == null) {
+            if (!isPublicPath(path)) {
+                return reject(exchange, HttpStatus.UNAUTHORIZED);
+            }
             return chain.filter(exchange);
         }
 
@@ -134,5 +145,13 @@ public class GatewayJwtAuthFilter implements GlobalFilter, Ordered {
             }
         }
         return false;
+    }
+
+    private boolean isPublicPath(String path) {
+        if (PUBLIC_EXACT_PATHS.contains(path)) {
+            return true;
+        }
+
+        return path.startsWith("/api/v1/products/");
     }
 }

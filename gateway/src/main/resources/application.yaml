@@ -16,6 +16,14 @@ spring:
           uri: ${services.payment.url}
           predicates:
             - Path=/api/v1/payments,/api/v1/payments/**
+        - id: order-service-route
+          uri: ${services.order.url}
+          predicates:
+            - Path=/api/v1/orders,/api/v1/orders/**
+        - id: inventory-service-route
+          uri: ${services.inventory.url}
+          predicates:
+            - Path=/api/v1/inventory,/api/v1/inventory/**
 
 server:
   port: ${SERVER_PORT:8000}
@@ -26,7 +34,11 @@ services:
   identity:
     url: ${IDENTITY_SERVICE_URL:http://identity-service:8081}
   payment:
-    url: ${PAYMENT_SERVICE_URL:http://localhost:8085}
+    url: ${PAYMENT_SERVICE_URL:http://payment-service:8085}
+  order:
+    url: ${ORDER_SERVICE_URL:http://order-service:8083}
+  inventory:
+    url: ${INVENTORY_SERVICE_URL:http://inventory-service:8084}
 
 jwt:
   secret: ${JWT_SECRET:dev-placeholder-change-me}
