@@ -1,15 +1,15 @@
 package com.example.application.application.catalog.service;
 
 import com.example.application.application.common.AppException;
+import com.example.application.application.catalog.query.CatalogPaginationView;
+import com.example.application.application.catalog.query.CatalogProductDetailView;
+import com.example.application.application.catalog.query.CatalogProductListView;
+import com.example.application.application.catalog.query.CatalogProductView;
 import com.example.application.application.catalog.usecase.CatalogQueryUseCase;
 import com.example.application.domain.catalog.model.CatalogProduct;
 import com.example.application.domain.catalog.model.CatalogProductPage;
 import com.example.application.domain.catalog.port.ProductQueryPort;
 import com.example.application.domain.catalog.valueobject.ProductId;
-import com.example.application.interfaces.rest.dto.PaginationResult;
-import com.example.application.interfaces.rest.dto.ProductDetailResponse;
-import com.example.application.interfaces.rest.dto.ProductListResult;
-import com.example.application.interfaces.rest.dto.ProductResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,26 +26,26 @@ public class CatalogQueryApplicationService implements CatalogQueryUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public ProductListResult getProducts(int page, int size, String categoryId, String query) {
+    public CatalogProductListView getProducts(int page, int size, String categoryId, String query) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.max(size, 1);
 
         CatalogProductPage productPage = productQueryPort.search(safePage, safeSize, normalize(categoryId), normalize(query));
-        List<ProductResponse> data = productPage.items().stream().map(this::toProductResponse).toList();
+        List<CatalogProductView> data = productPage.items().stream().map(this::toProductResponse).toList();
 
-        return ProductListResult.builder()
-            .data(data)
-            .pagination(PaginationResult.builder()
-                .currentPage(productPage.currentPage())
-                .totalPages(productPage.totalPages())
-                .totalElements(productPage.totalElements())
-                .build())
-            .build();
+        return new CatalogProductListView(
+            data,
+            new CatalogPaginationView(
+                productPage.currentPage(),
+                productPage.totalPages(),
+                productPage.totalElements()
+            )
+        );
     }
 
     @Override
     @Transactional(readOnly = true)
-    public ProductDetailResponse getProductById(String productId) {
+    public CatalogProductDetailView getProductById(String productId) {
         CatalogProduct product = productQueryPort.findByProductId(ProductId.of(productId))
             .orElseThrow(() -> new AppException(6001, "Product not found"));
         return toProductDetailResponse(product);
@@ -58,22 +58,22 @@ public class CatalogQueryApplicationService implements CatalogQueryUseCase {
         return value.trim();
     }
 
-    private ProductResponse toProductResponse(CatalogProduct product) {
-        return ProductResponse.builder()
-            .productId(product.productId().value())
-            .name(product.name())
-            .price(product.price().amount())
-            .build();
+    private CatalogProductView toProductResponse(CatalogProduct product) {
+        return new CatalogProductView(
+            product.productId().value(),
+            product.name(),
+            product.price().amount()
+        );
     }
 
-    private ProductDetailResponse toProductDetailResponse(CatalogProduct product) {
-        return ProductDetailResponse.builder()
-            .productId(product.productId().value())
-            .name(product.name())
-            .price(product.price().amount())
-            .description(product.description())
-            .categoryId(product.categoryId())
-            .images(product.images())
-            .build();
+    private CatalogProductDetailView toProductDetailResponse(CatalogProduct product) {
+        return new CatalogProductDetailView(
+            product.productId().value(),
+            product.name(),
+            product.price().amount(),
+            product.description(),
+            product.categoryId(),
+            product.images()
+        );
     }
 }
