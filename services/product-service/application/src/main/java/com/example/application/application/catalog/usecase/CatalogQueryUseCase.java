@@ -1,11 +1,11 @@
 package com.example.application.application.catalog.usecase;
 
-import com.example.application.interfaces.rest.dto.ProductDetailResponse;
-import com.example.application.interfaces.rest.dto.ProductListResult;
+import com.example.application.application.catalog.query.CatalogProductDetailView;
+import com.example.application.application.catalog.query.CatalogProductListView;
 
 public interface CatalogQueryUseCase {
 
-    ProductListResult getProducts(int page, int size, String categoryId, String query);
+    CatalogProductListView getProducts(int page, int size, String categoryId, String query);
 
-    ProductDetailResponse getProductById(String productId);
+    CatalogProductDetailView getProductById(String productId);
 }
