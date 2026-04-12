@@ -31,6 +31,7 @@ services:
       DB_USER: admin
       DB_PASSWORD: changeme
       REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-placeholder}
     depends_on:
       - identity-db
       - redis

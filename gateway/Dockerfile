@@ -1,8 +1,16 @@
-# API Gateway — Dockerfile
-# Replace with your actual setup.
-# See .ai/prompts/create-dockerfile.md for templates (Node.js, Python, Go, Nginx).
-#
-# Requirements: expose port 8000, route to backend services.
+FROM maven:3.9.9-eclipse-temurin-21 AS build
+WORKDIR /app
 
-# TODO: Replace with your actual Dockerfile.
-FROM scratch
+COPY pom.xml ./
+COPY src ./src
+
+RUN mvn -B -DskipTests package
+
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+
+COPY --from=build /app/target/*.jar app.jar
+
+EXPOSE 8000
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

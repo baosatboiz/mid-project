@@ -4,6 +4,7 @@ import com.example.application.application.dto.ApiResponse;
 import com.example.application.application.exception.AppException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -49,6 +50,32 @@ public class GlobalExceptionHandler {
             );
     }
 
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Object>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        if (isUniqueUserConflict(ex)) {
+            return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(
+                    ApiResponse.<Object>builder()
+                        .code(4001)
+                        .message("Username/email already exists")
+                        .result(null)
+                        .build()
+                );
+        }
+
+        log.error("Unhandled data integrity violation", ex);
+        return ResponseEntity
+            .status(HttpStatus.INTERNAL_SERVER_ERROR)
+            .body(
+                ApiResponse.<Object>builder()
+                    .code(5000)
+                    .message("Internal server error")
+                    .result(null)
+                    .build()
+            );
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleUnexpected(Exception ex) {
         log.error("Unhandled exception", ex);
@@ -75,5 +102,22 @@ public class GlobalExceptionHandler {
             case 5000 -> HttpStatus.INTERNAL_SERVER_ERROR;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
+    }
+
+    private boolean isUniqueUserConflict(DataIntegrityViolationException ex) {
+        Throwable current = ex;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null) {
+                String lower = message.toLowerCase();
+                if (lower.contains("duplicate key value")
+                    || lower.contains("users_username_key")
+                    || lower.contains("users_email_key")) {
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 }
