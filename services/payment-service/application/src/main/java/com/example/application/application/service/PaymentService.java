@@ -6,7 +6,7 @@ import com.example.application.application.dto.PaymentDetailResponse;
 import com.example.application.application.dto.PaymentEventResponse;
 import com.example.application.domain.model.Payment;
 import com.example.application.domain.model.PaymentEvent;
-import com.example.application.domain.exception.AppException;
+import com.example.application.application.exception.AppException;
 import com.example.application.domain.repository.PaymentEventRepository;
 import com.example.application.domain.repository.PaymentRepository;
 import org.springframework.dao.DataIntegrityViolationException;

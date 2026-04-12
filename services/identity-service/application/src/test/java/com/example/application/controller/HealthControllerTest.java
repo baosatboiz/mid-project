@@ -1,0 +1,19 @@
+package com.example.application.controller;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class HealthControllerTest {
+
+    @Test
+    void healthReturnsOkStatus() {
+        HealthController controller = new HealthController();
+
+        Map<String, String> response = controller.health();
+
+        assertEquals(Map.of("status", "ok"), response);
+    }
+}

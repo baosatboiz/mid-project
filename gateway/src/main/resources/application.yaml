@@ -22,9 +22,9 @@ server:
 
 services:
   product:
-    url: ${PRODUCT_SERVICE_URL:http://localhost:8082}
+    url: ${PRODUCT_SERVICE_URL:http://product-service:8082}
   identity:
-    url: ${IDENTITY_SERVICE_URL:http://host.docker.internal:8081}
+    url: ${IDENTITY_SERVICE_URL:http://identity-service:8081}
   payment:
     url: ${PAYMENT_SERVICE_URL:http://localhost:8085}
 

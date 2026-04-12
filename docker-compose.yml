@@ -1,68 +1,57 @@
 # version: '3.8'
 
 services:
-#  # ─── Frontend ───────────────────────────────────────
-#  frontend:
-#    build: ./frontend
-#    ports:
-#      - "3000:3000"
-#    depends_on:
-#      - gateway
-#    networks:
-#      - app-network
+  # ─── API Gateway ────────────────────────────────────
+  gateway:
+    build: ./gateway
+    ports:
+      - "8080:8000"
+    environment:
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+      PRODUCT_SERVICE_URL: http://product-service:8082
+      ORDER_SERVICE_URL: http://order-service:8083
+      INVENTORY_SERVICE_URL: http://inventory-service:8084
+      PAYMENT_SERVICE_URL: http://payment-service:8085
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-placeholder}
+    depends_on:
+      - identity-service
+      - product-service
+    networks:
+      - app-network
 
-#  # ─── API Gateway ────────────────────────────────────
-#  gateway:
-#    build: ./gateway
-#    ports:
-#      - "8080:8000"
-#    environment:
-#      IDENTITY_SERVICE_URL: http://identity-service:8081
-#      PRODUCT_SERVICE_URL: http://product-service:8082
-#      ORDER_SERVICE_URL: http://order-service:8083
-#      INVENTORY_SERVICE_URL: http://inventory-service:8084
-#      PAYMENT_SERVICE_URL: http://payment-service:8085
-#      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-placeholder}
-#    depends_on:
-#      - identity-service
-#      - product-service
-#      - order-service
-#      - inventory-service
-#      - payment-service
-#    networks:
-#      - app-network
+  # ─── Identity Service ──────────────────────────────
+  identity-service:
+    build: ./services/identity-service/application
+    ports:
+      - "8081:8081"
+    environment:
+      DB_HOST: identity-db
+      DB_PORT: 5432
+      DB_NAME: mydb
+      DB_USER: admin
+      DB_PASSWORD: changeme
+      REDIS_HOST: redis
+    depends_on:
+      - identity-db
+      - redis
+    networks:
+      - app-network
 
-#  # ─── Identity Service ──────────────────────────────
-#  identity-service:
-#    build: ./services/identity-service/application
-#    ports:
-#      - "8081:8081"
-#    environment:
-#      DB_HOST: db
-#      DB_PORT: 5432
-#      DB_NAME: identity_db
-#      DB_USERNAME: admin
-#      DB_PASSWORD: admin
-#    depends_on:
-#      - db
-#    networks:
-#      - app-network
-
-#  # ─── Product Service ──────────────────────────────
-#  product-service:
-#    build: ./services/product-service/application
-#    ports:
-#      - "8082:8082"
-#    environment:
-#      DB_HOST: db
-#      DB_PORT: 5432
-#      DB_NAME: product_db
-#      DB_USERNAME: admin
-#      DB_PASSWORD: admin
-#    depends_on:
-#      - db
-#    networks:
-#      - app-network
+  # ─── Product Service ──────────────────────────────
+  product-service:
+    image: microservices-assignment-product-service
+    ports:
+      - "8082:8082"
+    environment:
+      DB_HOST: product-db
+      DB_PORT: 5432
+      DB_NAME: product_db
+      DB_USER: admin
+      DB_PASSWORD: password
+    depends_on:
+      - product-db
+    networks:
+      - app-network
 
   # ─── Order Service (DDD) ──────────────────────────
   order-service:
@@ -130,38 +119,56 @@ services:
     networks:
       - app-network
 
-  # ─── Workflow Worker ───────────────────────────────
-  workflow-worker:
-    build: ./services/workflow-worker
+  # ─── Shared Infrastructure (uncomment as needed) ─
+  db:
+    image: postgres:16-alpine
     ports:
-      - "8087:8087"
+      - "${DB_PORT:-5432}:5432"
     environment:
-      CAMUNDA_ENGINE_REST_URL: http://orchestration-service:8086/engine-rest
-      ORDER_SERVICE_BASE_URL: http://order-service:8083
-      INVENTORY_SERVICE_BASE_URL: http://inventory-service:8084
-      PAYMENT_SERVICE_BASE_URL: http://payment-service:8085
-    depends_on:
-      - orchestration-service
-      - order-service
-      - inventory-service
-      - payment-service
+      POSTGRES_DB: ${DB_NAME:-mydb}
+      POSTGRES_USER: ${DB_USER:-admin}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme}
+    volumes:
+      - db-data:/var/lib/postgresql/data
     networks:
       - app-network
 
-  # ─── Shared Database ──────────────────────────────
-  db:
-    image: postgres:15-alpine
-    container_name: app-db
-    ports:
-      - "5432:5432"
+  identity-db:
+    image: postgres:16-alpine
     environment:
+      POSTGRES_DB: mydb
       POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin
+      POSTGRES_PASSWORD: changeme
     volumes:
-      - db-data:/var/lib/postgresql/data
-      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+      - identity-db-data:/var/lib/postgresql/data
     networks:
       - app-network
+
+  product-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: product_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+    volumes:
+      - product-db-data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - app-network
+
+  # rabbitmq:
+  #   image: rabbitmq:3-management-alpine
+  #   ports:
+  #     - "5672:5672"
+  #     - "15672:15672"
+  #   networks:
+  #     - app-network
 
 networks:
   app-network:
@@ -169,3 +176,5 @@ networks:
 
 volumes:
   db-data:
+  identity-db-data:
+  product-db-data:

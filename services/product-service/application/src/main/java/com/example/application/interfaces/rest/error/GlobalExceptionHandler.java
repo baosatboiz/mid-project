@@ -1,7 +1,7 @@
-package com.example.application.interfaces.exception;
+package com.example.application.interfaces.rest.error;
 
-import com.example.application.application.dto.ApiResponse;
-import com.example.application.domain.exception.AppException;
+import com.example.application.application.common.AppException;
+import com.example.application.interfaces.rest.dto.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
@@ -29,7 +29,7 @@ public class GlobalExceptionHandler {
         String message = fieldError == null ? "Invalid request" : fieldError.getField() + " is invalid";
         return ResponseEntity.badRequest().body(
             ApiResponse.builder()
-                .code(7002)
+                .code(6002)
                 .message(message)
                 .result(null)
                 .build()
@@ -49,9 +49,9 @@ public class GlobalExceptionHandler {
 
     private HttpStatus mapStatus(int code) {
         return switch (code) {
-            case 7001 -> HttpStatus.NOT_FOUND;
-            case 7002 -> HttpStatus.BAD_REQUEST;
-            case 7003 -> HttpStatus.CONFLICT;
+            case 6001 -> HttpStatus.NOT_FOUND;
+            case 6002, 6003, 6004 -> HttpStatus.BAD_REQUEST;
+            case 4031 -> HttpStatus.FORBIDDEN;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
     }

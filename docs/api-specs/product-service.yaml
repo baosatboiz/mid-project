@@ -2,10 +2,10 @@ openapi: 3.0.3
 info:
   title: Product Service API (E-commerce)
   description: |
-    API quản lý danh mục và sản phẩm trong hệ thống.
-    - **Mã lỗi**: Tuân thủ bảng mã lỗi nội bộ (6001-6004).
-    - **Bảo mật**: Bearer Token (Xác thực tại Gateway, Phân quyền ADMIN tại Service).
-    - **Xử lý dữ liệu**: Hỗ trợ Soft Delete cho sản phẩm.
+    API truy vấn danh mục và sản phẩm công khai trong hệ thống.
+    - **Phạm vi**: Product listing và product detail (read-only).
+    - **Mã lỗi**: Tuân thủ bảng mã lỗi nội bộ cho product query.
+    - **Bảo mật**: Public read endpoint, auth được xử lý tại Gateway khi cần.
   version: 1.0.0
 
 servers:
@@ -13,14 +13,12 @@ servers:
     description: API Gateway (Cổng test tập trung)
   - url: http://localhost:8082
     description: Product Service Direct Port (Local dev)
+  - url: http://gateway:8080
+    description: API Gateway (Docker Compose internal DNS)
+  - url: http://product-service:8082
+    description: Product Service Direct (Docker Compose internal DNS)
 
 components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-
   schemas:
     # --- Cấu trúc Response chung ---
     ApiResponse:
@@ -32,11 +30,8 @@ components:
             Mã định danh nội bộ:
             - 1000: Thành công
             - 6001: Sản phẩm không tồn tại (404)
-            - 6002: Danh mục không hợp lệ (400)
-            - 6003: Số lượng tồn kho không đủ (400)
-            - 6004: Định dạng hình ảnh không hỗ trợ (400)
             - 5000: Lỗi hệ thống nội bộ
-          enum: [1000, 6001, 6002, 6003, 6004, 5000]
+          enum: [1000, 6001, 5000]
           example: 1000
         message:
           type: string
@@ -44,21 +39,6 @@ components:
         result:
           type: object
           nullable: true
-
-    # --- Dữ liệu đầu vào (Requests) ---
-    ProductRequest:
-      type: object
-      required: [name, price, stock, categoryId]
-      properties:
-        name: { type: string, example: "Laptop Dell XPS 15" }
-        description: { type: string, example: "High performance laptop for creators" }
-        price: { type: number, format: double, example: 1500.0 }
-        categoryId: { type: string, example: "cat_01" }
-        stock: { type: integer, example: 10 }
-        images: 
-          type: array
-          items: { type: string }
-          example: ["https://image.com/dell1.jpg", "https://image.com/dell2.jpg"]
 
     # --- Dữ liệu trả về (Results) ---
     Pagination:
@@ -74,7 +54,6 @@ components:
         productId: { type: string, example: "prod_01" }
         name: { type: string, example: "Laptop Dell XPS 15" }
         price: { type: number, example: 1500.0 }
-        stock: { type: integer, example: 10 }
 
     ProductDetailResponse:
       allOf:
@@ -97,6 +76,22 @@ components:
         pagination: { $ref: '#/components/schemas/Pagination' }
 
 paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check endpoint
+      responses:
+        '200':
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
   # 1.1. Truy vấn danh sách
   /api/v1/products:
     get:
@@ -127,28 +122,6 @@ paths:
                   - properties:
                       result: { $ref: '#/components/schemas/ProductListResult' }
 
-    # 1.3. Thêm sản phẩm mới
-    post:
-      tags: [Products]
-      summary: Tạo sản phẩm mới (Admin Only)
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ProductRequest' }
-      responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - properties:
-                      result: { $ref: '#/components/schemas/ProductDetailResponse' }
-
   # Thao tác trên từng sản phẩm
   /api/v1/products/{productId}:
     parameters:
@@ -173,31 +146,3 @@ paths:
                       result: { $ref: '#/components/schemas/ProductDetailResponse' }
         '404':
           description: Not Found (Code 6001)
-
-    # 1.4. Cập nhật sản phẩm
-    put:
-      tags: [Products]
-      summary: Cập nhật thông tin sản phẩm (Admin Only)
-      security:
-        - bearerAuth: []
-      requestBody:
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ProductRequest' }
-      responses:
-        '200':
-          description: Updated Success
-
-    # 1.5. Xóa sản phẩm
-    delete:
-      tags: [Products]
-      summary: Xóa mềm sản phẩm (Admin Only)
-      description: Chuyển trạng thái is_deleted = true, không xóa vật lý trong DB.
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Soft Deleted Success
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ApiResponse' }

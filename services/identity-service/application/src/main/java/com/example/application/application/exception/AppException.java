@@ -1,9 +1,10 @@
-package com.example.application.domain.exception;
+package com.example.application.application.exception;
 
 import lombok.Getter;
 
 @Getter
 public class AppException extends RuntimeException {
+
     private final int code;
 
     public AppException(int code, String message) {
