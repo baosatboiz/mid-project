@@ -7,20 +7,36 @@ info:
     - Trạng thái persisted của order gồm `PENDING`, `WAITING_PAYMENT`, `CONFIRMED`, `CANCELLED`
     - `POST /api/v1/orders/{id}/compensation` chuyển đơn sang `CANCELLED`
     - `GET /health` trả về chuỗi plain text `ok`
-  version: 2.0.0
+  version: 2.1.0
 
 servers:
   - url: http://localhost:8083
     description: Order Service local
 
 components:
+  parameters:
+    AuthUserIdHeader:
+      name: X-Auth-User-Id
+      in: header
+      required: true
+      schema:
+        type: string
+      description: User id injected by the gateway after JWT validation.
+    AuthUserRolesHeader:
+      name: X-Auth-User-Roles
+      in: header
+      required: true
+      schema:
+        type: string
+        example: CUSTOMER,ADMIN
+      description: Comma-separated role list injected by the gateway after JWT validation.
   schemas:
     ApiResponse:
       type: object
       properties:
         code:
           type: integer
-          enum: [1000, 1001, 1005, 1006, 1007, 9999]
+          enum: [1000, 1001, 1005, 1006, 1007, 1008, 1009, 9999]
           example: 1000
         message:
           type: string
@@ -40,6 +56,7 @@ components:
     OrderItemRequest:
       type: object
       required: [productId, quantity, price]
+      additionalProperties: false
       properties:
         productId:
           type: string
@@ -55,11 +72,9 @@ components:
 
     OrderCreateRequest:
       type: object
-      required: [userId, items]
+      required: [items]
+      additionalProperties: false
       properties:
-        userId:
-          type: string
-          example: user-123
         items:
           type: array
           minItems: 1
@@ -132,6 +147,9 @@ paths:
     post:
       tags: [Orders]
       summary: Tạo đơn hàng và khởi động checkout Saga
+      parameters:
+        - $ref: '#/components/parameters/AuthUserIdHeader'
+        - $ref: '#/components/parameters/AuthUserRolesHeader'
       requestBody:
         required: true
         content:
@@ -151,6 +169,8 @@ paths:
                         $ref: '#/components/schemas/OrderResponse'
         '400':
           description: Yêu cầu không hợp lệ (1005, 1006)
+        '401':
+          description: Missing or invalid auth context header (1008)
         '500':
           description: Lỗi nội bộ hoặc start Saga thất bại (1007, 9999)
 
@@ -159,6 +179,8 @@ paths:
       tags: [Orders]
       summary: Lấy chi tiết đơn hàng
       parameters:
+        - $ref: '#/components/parameters/AuthUserIdHeader'
+        - $ref: '#/components/parameters/AuthUserRolesHeader'
         - name: id
           in: path
           required: true
@@ -175,6 +197,10 @@ paths:
                   - properties:
                       result:
                         $ref: '#/components/schemas/OrderResponse'
+        '401':
+          description: Missing or invalid auth context header (1008)
+        '403':
+          description: Requester is not the owner and not an admin (1009)
         '404':
           description: Không tìm thấy đơn hàng (1001)
 
@@ -246,7 +272,10 @@ paths:
     get:
       tags: [Orders]
       summary: Lấy danh sách đơn hàng theo user
+      description: Admin/internal endpoint. This route should not be exposed through the gateway to frontend clients.
       parameters:
+        - $ref: '#/components/parameters/AuthUserIdHeader'
+        - $ref: '#/components/parameters/AuthUserRolesHeader'
         - name: userId
           in: path
           required: true
@@ -265,6 +294,10 @@ paths:
                         type: array
                         items:
                           $ref: '#/components/schemas/OrderResponse'
+        '401':
+          description: Missing or invalid auth context header (1008)
+        '403':
+          description: Requester is not an admin (1009)
 
   /health:
     get:

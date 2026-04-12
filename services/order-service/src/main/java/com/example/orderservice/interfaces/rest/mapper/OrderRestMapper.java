@@ -15,8 +15,7 @@ public class OrderRestMapper {
 
     public CreateOrderCommand toCommand(OrderCreateRequest request) {
         return new CreateOrderCommand(
-                request.userId(),
-                request.items().stream()
+                request.getItems().stream()
                         .map(item -> new CreateOrderItemCommand(item.productId(), item.quantity(), item.price()))
                         .toList()
         );

@@ -36,8 +36,7 @@ class CreateOrderTransactionIntegrationTest {
         doThrow(new IllegalStateException("orchestrator down")).when(checkoutOrchestrator).startCheckout(any());
 
         ApplicationException exception = assertThrows(ApplicationException.class, () ->
-                createOrderUseCase.execute(new CreateOrderCommand(
-                        "user-1",
+                createOrderUseCase.execute("user-1", new CreateOrderCommand(
                         List.of(new CreateOrderItemCommand("P01", 1, BigDecimal.TEN))
                 ))
         );

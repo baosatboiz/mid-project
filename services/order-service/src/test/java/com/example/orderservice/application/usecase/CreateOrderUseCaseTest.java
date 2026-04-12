@@ -57,8 +57,7 @@ class CreateOrderUseCaseTest {
                     );
                 });
 
-        var result = createOrderUseCase.execute(new CreateOrderCommand(
-                "user-1",
+        var result = createOrderUseCase.execute("user-1", new CreateOrderCommand(
                 List.of(new CreateOrderItemCommand("P01", 2, BigDecimal.TEN))
         ));
 
@@ -70,10 +69,21 @@ class CreateOrderUseCaseTest {
     @Test
     void shouldFailWhenItemsMissing() {
         ApplicationException exception = assertThrows(ApplicationException.class, () ->
-                createOrderUseCase.execute(new CreateOrderCommand("user-1", List.of()))
+                createOrderUseCase.execute("user-1", new CreateOrderCommand(List.of()))
         );
 
         assertEquals(ApplicationError.MISSING_REQUIRED_FIELD, exception.getError());
+    }
+
+    @Test
+    void shouldFailWhenAuthenticatedUserMissing() {
+        ApplicationException exception = assertThrows(ApplicationException.class, () ->
+                createOrderUseCase.execute(" ", new CreateOrderCommand(
+                        List.of(new CreateOrderItemCommand("P01", 1, BigDecimal.ONE))
+                ))
+        );
+
+        assertEquals(ApplicationError.UNAUTHORIZED, exception.getError());
     }
 
     @Test
@@ -95,8 +105,7 @@ class CreateOrderUseCaseTest {
         doThrow(new IllegalStateException("boom")).when(checkoutOrchestrator).startCheckout(any());
 
         ApplicationException exception = assertThrows(ApplicationException.class, () ->
-                createOrderUseCase.execute(new CreateOrderCommand(
-                        "user-1",
+                createOrderUseCase.execute("user-1", new CreateOrderCommand(
                         List.of(new CreateOrderItemCommand("P01", 1, BigDecimal.ONE))
                 ))
         );

@@ -23,12 +23,16 @@ public class CreateOrderUseCase {
     private final OrderApplicationMapper orderApplicationMapper;
 
     @Transactional
-    public OrderResult execute(CreateOrderCommand command) {
+    public OrderResult execute(String authenticatedUserId, CreateOrderCommand command) {
+        if (authenticatedUserId == null || authenticatedUserId.isBlank()) {
+            throw new ApplicationException(ApplicationError.UNAUTHORIZED);
+        }
+
         if (command.items() == null || command.items().isEmpty()) {
             throw new ApplicationException(ApplicationError.MISSING_REQUIRED_FIELD);
         }
 
-        Order order = Order.create(command.userId());
+        Order order = Order.create(authenticatedUserId);
         command.items().forEach(item -> order.addItem(item.productId(), item.quantity(), item.price()));
 
         Order persistedOrder = orderRepository.save(order);

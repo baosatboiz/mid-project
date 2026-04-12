@@ -19,7 +19,7 @@ spring:
         - id: order-service-route
           uri: ${services.order.url}
           predicates:
-            - Path=/api/v1/orders,/api/v1/orders/**
+            - Path=/api/v1/orders,/api/v1/orders/*
         - id: inventory-service-route
           uri: ${services.inventory.url}
           predicates:
