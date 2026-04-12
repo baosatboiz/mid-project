@@ -60,9 +60,12 @@ public class MockPaymentResultUseCase {
         try {
             paymentCorrelator.correlatePaymentResult(
                     saved.getOrderId(),
-                    saved.getPaymentId(),
-                    command.success()
+                    command.success(),
+                    command.transactionId(),
+                    command.failureReason()
             );
+        } catch (ApplicationException exception) {
+            throw exception;
         } catch (RuntimeException e) {
             throw new ApplicationException(ApplicationError.CORRELATION_FAILED, e);
         }

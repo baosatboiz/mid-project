@@ -13,9 +13,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class OrderRestMapper {
 
-    public CreateOrderCommand toCommand(OrderCreateRequest request) {
+    public CreateOrderCommand toCommand(String userId, OrderCreateRequest request) {
         return new CreateOrderCommand(
-                request.userId(),
+                userId,
                 request.items().stream()
                         .map(item -> new CreateOrderItemCommand(item.productId(), item.quantity(), item.price()))
                         .toList()

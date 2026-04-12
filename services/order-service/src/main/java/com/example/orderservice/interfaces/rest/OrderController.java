@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -38,8 +39,11 @@ public class OrderController {
     private final OrderRestMapper orderRestMapper;
 
     @PostMapping
-    public ResponseEntity<ApiResponse<OrderResponse>> createOrder(@Valid @RequestBody OrderCreateRequest request) {
-        OrderResult result = createOrderUseCase.execute(orderRestMapper.toCommand(request));
+    public ResponseEntity<ApiResponse<OrderResponse>> createOrder(
+            @RequestHeader(value = "X-Auth-User-Id") String authUserId,
+            @Valid @RequestBody OrderCreateRequest request
+    ) {
+        OrderResult result = createOrderUseCase.execute(orderRestMapper.toCommand(authUserId, request));
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(ApiResponse.success(orderRestMapper.toResponse(result)));
     }
 
@@ -75,4 +79,5 @@ public class OrderController {
                 .toList();
         return ResponseEntity.ok(ApiResponse.success(result));
     }
+
 }

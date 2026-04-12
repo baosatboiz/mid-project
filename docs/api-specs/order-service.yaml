@@ -55,11 +55,8 @@ components:
 
     OrderCreateRequest:
       type: object
-      required: [userId, items]
+      required: [items]
       properties:
-        userId:
-          type: string
-          example: user-123
         items:
           type: array
           minItems: 1
@@ -132,6 +129,13 @@ paths:
     post:
       tags: [Orders]
       summary: Tạo đơn hàng và khởi động checkout Saga
+      parameters:
+        - name: X-Auth-User-Id
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Injected by API Gateway after JWT validation.
       requestBody:
         required: true
         content:

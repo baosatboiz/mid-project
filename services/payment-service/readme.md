@@ -1,7 +1,7 @@
 # Payment Service
 
 Payment Service thuộc **Payment Management Context** trong kiến trúc DDD.
-Chịu trách nhiệm quản lý payment record, theo dõi trạng thái và correlate kết quả về Camunda Orchestrator để tiếp tục hoặc bồi hoàn Checkout Saga.
+Chịu trách nhiệm quản lý payment record, theo dõi trạng thái và correlate kết quả về orchestration-service để tiếp tục hoặc bồi hoàn Checkout Saga.
 
 ---
 
@@ -80,7 +80,7 @@ com.example.paymentservice/
 | Phương thức | Endpoint | Mã phản hồi | Mô tả |
 |---|---|---|---|
 | `POST` | `/api/v1/payments/initiate` | 201, 400 | Khởi tạo thanh toán (PENDING) |
-| `POST` | `/api/v1/payments/mock-result` | 200, 400, 404 | Giả lập callback kết quả + correlate Saga |
+| `POST` | `/api/v1/payments/mock-result` | 200, 400, 404, 409 | Giả lập callback kết quả + correlate Saga |
 | `GET` | `/api/v1/payments/{paymentId}` | 200, 404 | Tra cứu giao dịch |
 | `GET` | `/health` | 200 | Health check |
 
@@ -118,7 +118,7 @@ Workflow Worker → POST /api/v1/payments/initiate
 
 Gateway/Client  → POST /api/v1/payments/mock-result
                 → Cập nhật Payment(SUCCEEDED/FAILED)
-                → Correlate "payment-message" về Camunda
+                → Correlate kết quả về orchestration-service
 
 Camunda nhận message:
   paymentSuccess=true  → Confirm Inventory → Order CONFIRMED
@@ -198,6 +198,6 @@ Test:
 
 ## Ghi chú triển khai
 
-- `POST /api/v1/payments/mock-result` sẽ lỗi nếu gọi Camunda correlation thất bại — trả mã 5000.
+- `POST /api/v1/payments/mock-result` sẽ trả 409 nếu orchestration chưa có process đang chờ payment; các lỗi hệ thống khác vẫn trả 5000.
 - Payment và Camunda process instance được liên kết qua `orderId` (business key).
 - Table `payments` có ràng buộc `UNIQUE(orderId)` — mỗi order chỉ có một payment active.
