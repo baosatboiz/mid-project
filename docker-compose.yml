@@ -13,9 +13,12 @@ services:
       INVENTORY_SERVICE_URL: http://inventory-service:8084
       PAYMENT_SERVICE_URL: http://payment-service:8085
       JWT_SECRET: ${JWT_SECRET?JWT_SECRET is required}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
     depends_on:
       - identity-service
       - product-service
+      - redis
     networks:
       - app-network
 

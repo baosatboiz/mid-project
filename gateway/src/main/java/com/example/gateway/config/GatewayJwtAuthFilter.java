@@ -34,9 +34,14 @@ public class GatewayJwtAuthFilter implements GlobalFilter, Ordered {
     );
 
     private final SecretKey secretKey;
+    private final GatewayTokenBlacklistService tokenBlacklistService;
 
-    public GatewayJwtAuthFilter(@Value("${jwt.secret}") String jwtSecret) {
+    public GatewayJwtAuthFilter(
+        @Value("${jwt.secret}") String jwtSecret,
+        GatewayTokenBlacklistService tokenBlacklistService
+    ) {
         this.secretKey = buildHmacKey(jwtSecret);
+        this.tokenBlacklistService = tokenBlacklistService;
     }
 
     @Override
@@ -75,16 +80,24 @@ public class GatewayJwtAuthFilter implements GlobalFilter, Ordered {
             return reject(exchange, HttpStatus.UNAUTHORIZED);
         }
 
-        ServerHttpRequest mutatedRequest = exchange.getRequest().mutate()
-            .headers(headers -> {
-                headers.remove(AUTH_USER_ID_HEADER);
-                headers.remove(AUTH_USER_ROLES_HEADER);
-                headers.set(AUTH_USER_ID_HEADER, userId);
-                headers.set(AUTH_USER_ROLES_HEADER, roles);
-            })
-            .build();
+        return tokenBlacklistService.isTokenBlacklisted(claims.getId())
+            .flatMap(isBlacklisted -> {
+                if (isBlacklisted) {
+                    return reject(exchange, HttpStatus.UNAUTHORIZED);
+                }
 
-        return chain.filter(exchange.mutate().request(mutatedRequest).build());
+                ServerHttpRequest mutatedRequest = exchange.getRequest().mutate()
+                    .headers(headers -> {
+                        headers.remove(AUTH_USER_ID_HEADER);
+                        headers.remove(AUTH_USER_ROLES_HEADER);
+                        headers.set(AUTH_USER_ID_HEADER, userId);
+                        headers.set(AUTH_USER_ROLES_HEADER, roles);
+                    })
+                    .build();
+
+                return chain.filter(exchange.mutate().request(mutatedRequest).build());
+            })
+            .onErrorResume(ex -> reject(exchange, HttpStatus.UNAUTHORIZED));
     }
 
     @Override
