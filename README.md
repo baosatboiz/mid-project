@@ -18,6 +18,7 @@
 | Trần Đào Gia Bảo | B22DCCN069   | Leader  | Identity Service, Product Service, Api-Gateway         |
 | Trần Trung Dũng  | B22DCCN141   | Member  | Payment Service                                        |
 
+docker compose up -d --build
 
 ---
 

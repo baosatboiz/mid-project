@@ -8,9 +8,9 @@ const CURRENCY = new Intl.NumberFormat("en-US", {
 
 const PAYMENT_METHODS = ["COD", "CREDIT_CARD", "BANK_TRANSFER", "WALLET"];
 
-function Payment({ onClose }) {
+function Payment({ onClose, initialOrderId = "", initialAmount = "", accessToken = "" }) {
   const [mode, setMode] = useState("initiate");
-  const [request, setRequest] = useState({ orderId: "", amount: "", paymentMethod: "COD" });
+  const [request, setRequest] = useState({ orderId: initialOrderId, amount: initialAmount, paymentMethod: "COD" });
   const [lookupId, setLookupId] = useState("");
   const [paymentResult, setPaymentResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -36,10 +36,15 @@ function Payment({ onClose }) {
     setMessage("");
     setPaymentResult(null);
 
+    const headers = { "Content-Type": "application/json" };
+    if (accessToken) {
+      headers["Authorization"] = `Bearer ${accessToken}`;
+    }
+
     try {
       const response = await fetch("/api/v1/payments/initiate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: headers,
         body: JSON.stringify({
           orderId: request.orderId.trim(),
           amount: parseFloat(request.amount),
@@ -53,9 +58,9 @@ function Payment({ onClose }) {
       }
 
       setPaymentResult(payload?.result || null);
-      setMessage("Payment initiated successfully.");
+      setMessage("Khởi tạo thanh toán thành công.");
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Could not initiate payment.");
+      setMessage(err instanceof Error ? err.message : "Không thể khởi tạo thanh toán.");
     } finally {
       setLoading(false);
     }
@@ -64,7 +69,7 @@ function Payment({ onClose }) {
   async function handleLookup(event) {
     event.preventDefault();
     if (!lookupId.trim()) {
-      setMessage("Please enter a payment ID to search.");
+      setMessage("Vui lòng nhập mã thanh toán để tìm kiếm.");
       return;
     }
 
@@ -72,17 +77,22 @@ function Payment({ onClose }) {
     setMessage("");
     setPaymentResult(null);
 
+    const headers = {};
+    if (accessToken) {
+      headers["Authorization"] = `Bearer ${accessToken}`;
+    }
+
     try {
-      const response = await fetch(`/api/v1/payments/${lookupId.trim()}`);
+      const response = await fetch(`/api/v1/payments/${lookupId.trim()}`, { headers });
       const { payload, message } = await parseApiResponse(response);
       if (!response.ok) {
         throw new Error(message);
       }
 
       setPaymentResult(payload?.result || null);
-      setMessage("Payment details loaded.");
+      setMessage("Đã tải chi tiết thanh toán.");
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Could not retrieve payment details.");
+      setMessage(err instanceof Error ? err.message : "Không thể lấy thông tin thanh toán.");
     } finally {
       setLoading(false);
     }
@@ -107,8 +117,8 @@ function Payment({ onClose }) {
 
         <div className="panel-body">
           <div className="auth-tabs">
-            <button type="button" className={`tab-btn ${mode === "initiate" ? "active" : ""}`} onClick={() => setMode("initiate")}>INITIATE</button>
-            <button type="button" className={`tab-btn ${mode === "lookup" ? "active" : ""}`} onClick={() => setMode("lookup")}>TRACK</button>
+            <button type="button" className={`tab-btn ${mode === "initiate" ? "active" : ""}`} onClick={() => setMode("initiate")}>KHỞI TẠO</button>
+            <button type="button" className={`tab-btn ${mode === "lookup" ? "active" : ""}`} onClick={() => setMode("lookup")}>TRA CỨU</button>
           </div>
 
           {mode === "initiate" && (
@@ -116,7 +126,7 @@ function Payment({ onClose }) {
               <div className="form-group">
                 <input
                   type="text"
-                  placeholder="ORDER ID"
+                  placeholder="MÃ ĐƠN HÀNG"
                   value={request.orderId}
                   onChange={(e) => setRequest((prev) => ({ ...prev, orderId: e.target.value }))}
                   required
@@ -126,7 +136,7 @@ function Payment({ onClose }) {
               <div className="form-group">
                 <input
                   type="number"
-                  placeholder="AMOUNT"
+                  placeholder="SỐ TIỀN"
                   value={request.amount}
                   onChange={(e) => setRequest((prev) => ({ ...prev, amount: e.target.value }))}
                   required
@@ -157,7 +167,7 @@ function Payment({ onClose }) {
               <div className="form-group full-width">
                 <input
                   type="text"
-                  placeholder="PAYMENT ID"
+                  placeholder="MÃ THANH TOÁN"
                   value={lookupId}
                   onChange={(e) => setLookupId(e.target.value)}
                   required
@@ -174,14 +184,14 @@ function Payment({ onClose }) {
 
           {paymentResult && (
             <div className="payment-summary">
-              <h4 className="font-display">Payment details</h4>
-              <div className="payment-summary-item"><span>Payment ID</span><span>{paymentResult.paymentId}</span></div>
-              <div className="payment-summary-item"><span>Order ID</span><span>{paymentResult.orderId}</span></div>
-              <div className="payment-summary-item"><span>Amount</span><span>{CURRENCY.format(paymentResult.amount)}</span></div>
-              <div className="payment-summary-item"><span>Method</span><span>{paymentResult.paymentMethod}</span></div>
-              <div className="payment-summary-item"><span>Status</span><span>{paymentResult.status}</span></div>
-              <div className="payment-summary-item"><span>Transaction</span><span>{paymentResult.transactionId || "-"}</span></div>
-              <div className="payment-summary-item"><span>Failure reason</span><span>{paymentResult.failureReason || "-"}</span></div>
+              <h4 className="font-display">Chi tiết thanh toán</h4>
+              <div className="payment-summary-item"><span>Mã thanh toán</span><span>{paymentResult.paymentId}</span></div>
+              <div className="payment-summary-item"><span>Mã đơn hàng</span><span>{paymentResult.orderId}</span></div>
+              <div className="payment-summary-item"><span>Số tiền</span><span>{CURRENCY.format(paymentResult.amount)}</span></div>
+              <div className="payment-summary-item"><span>Phương thức</span><span>{paymentResult.paymentMethod}</span></div>
+              <div className="payment-summary-item"><span>Trạng thái</span><span>{paymentResult.status}</span></div>
+              <div className="payment-summary-item"><span>Mã giao dịch</span><span>{paymentResult.transactionId || "-"}</span></div>
+              <div className="payment-summary-item"><span>Lý do thất bại</span><span>{paymentResult.failureReason || "-"}</span></div>
             </div>
           )}
         </div>
