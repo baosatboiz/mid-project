@@ -165,6 +165,8 @@ paths:
           description: Invalid request (Code 7002)
         '404':
           description: Payment not found (Code 7001)
+        '409':
+          description: Payment state conflict (Code 7003)
 
   /api/v1/payments/{paymentId}:
     get:
@@ -189,3 +191,19 @@ paths:
                         $ref: '#/components/schemas/PaymentDetailResponse'
         '404':
           description: Payment not found (Code 7001)
+
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
