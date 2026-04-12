@@ -40,7 +40,7 @@ Service đọc các biến sau:
 - `CAMUNDA_BASE_URL` (mặc định: `http://orchestration-service:8086/engine-rest`)
 - `WORKER_ID` (mặc định: `workflow-worker`)
 - `ORDER_SERVICE_BASE_URL` (mặc định: `http://order-service:8083`)
-- `INVENTORY_SERVICE_BASE_URL` (mặc định: `http://inventory-service:8082`)
+- `INVENTORY_SERVICE_BASE_URL` (mặc định: `http://inventory-service:8084`)
 - `PAYMENT_SERVICE_BASE_URL` (mặc định: `http://payment-service:8085`)
 
 Ngoài ra service còn có cấu hình timeout và retry trong `application.properties`:

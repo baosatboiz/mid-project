@@ -15,7 +15,7 @@ public class WorkflowWorkerProperties {
     private int initialRetries = 3;
     private long retryTimeoutMs = 30_000L;
     private String orderServiceBaseUrl = "http://order-service:8083";
-    private String inventoryServiceBaseUrl = "http://inventory-service:8082";
+    private String inventoryServiceBaseUrl = "http://inventory-service:8084";
     private String paymentServiceBaseUrl = "http://payment-service:8085";
     private Duration connectTimeout = Duration.ofSeconds(5);
     private Duration readTimeout = Duration.ofSeconds(20);

@@ -121,6 +121,25 @@ services:
     networks:
       - app-network
 
+  # ─── Workflow Worker (Camunda External Tasks) ─────────────────────
+  workflow-worker:
+    build: ./services/workflow-worker
+    ports:
+      - "8087:8087"
+    environment:
+      CAMUNDA_BASE_URL: http://orchestration-service:8086/engine-rest
+      ORDER_SERVICE_BASE_URL: http://order-service:8083
+      INVENTORY_SERVICE_BASE_URL: http://inventory-service:8084
+      PAYMENT_SERVICE_BASE_URL: http://payment-service:8085
+      WORKER_ID: workflow-worker
+    depends_on:
+      - orchestration-service
+      - order-service
+      - inventory-service
+      - payment-service
+    networks:
+      - app-network
+
   # ─── Shared Infrastructure (uncomment as needed) ─
   order-db:
     image: postgres:16-alpine
