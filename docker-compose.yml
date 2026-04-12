@@ -1,45 +1,35 @@
-# Docker Compose — Multi-container orchestration
-# Run: docker compose up --build
-# Docs: https://docs.docker.com/compose/
+# version: '3.8'
 
 services:
-  # ─── Frontend ────────────────────────────────────
-  frontend:
-    build: ./frontend
-    ports:
-      - "${FRONTEND_PORT:-3000}:3000"
-    depends_on:
-      - gateway
-    networks:
-      - app-network
-
-  # ─── API Gateway ─────────────────────────────────
+  # ─── API Gateway ────────────────────────────────────
   gateway:
     build: ./gateway
     ports:
-      - "${GATEWAY_PORT:-8080}:8000"
+      - "8080:8000"
     environment:
-      PRODUCT_SERVICE_URL: http://product-service:8082
       IDENTITY_SERVICE_URL: http://identity-service:8081
+      PRODUCT_SERVICE_URL: http://product-service:8082
+      ORDER_SERVICE_URL: http://order-service:8083
+      INVENTORY_SERVICE_URL: http://inventory-service:8084
+      PAYMENT_SERVICE_URL: http://payment-service:8085
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-placeholder}
     depends_on:
       - identity-service
       - product-service
     networks:
       - app-network
 
-  # ─── Identity Service ───────────────────────────
+  # ─── Identity Service ──────────────────────────────
   identity-service:
     build: ./services/identity-service/application
     ports:
-      - "${IDENTITY_SERVICE_PORT:-8081}:8081"
-    env_file:
-      - .env
+      - "8081:8081"
     environment:
       DB_HOST: identity-db
-      DB_PORT: ${DB_PORT:-5432}
-      DB_NAME: ${DB_NAME:-identity_db}
-      DB_USER: ${DB_USER:-admin}
-      DB_PASSWORD: ${DB_PASSWORD:-password}
+      DB_PORT: 5432
+      DB_NAME: mydb
+      DB_USER: admin
+      DB_PASSWORD: changeme
       REDIS_HOST: redis
     depends_on:
       - identity-db
@@ -47,58 +37,140 @@ services:
     networks:
       - app-network
 
-  # ─── Product Service ───────────────────────────
+  # ─── Product Service ──────────────────────────────
   product-service:
     build: ./services/product-service
     ports:
-      - "${PRODUCT_SERVICE_PORT:-8082}:8082"
-    env_file:
-      - .env
+      - "8082:8082"
     environment:
       DB_HOST: product-db
-      DB_PORT: ${PRODUCT_DB_PORT:-5432}
-      DB_NAME: ${PRODUCT_DB_NAME:-product_db}
-      DB_USER: ${PRODUCT_DB_USER:-admin}
-      DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-password}
+      DB_PORT: 5432
+      DB_NAME: product_db
+      DB_USER: admin
+      DB_PASSWORD: password
     depends_on:
       - product-db
     networks:
       - app-network
 
-  # ─── Service A ───────────────────────────────────
-  service-a:
-    build: ./services/service-a
+  # ─── Order Service (DDD) ──────────────────────────
+  order-service:
+    build: ./services/order-service
     ports:
-      - "${SERVICE_A_PORT:-5001}:5000"
-    env_file:
-      - .env
+      - "8083:8083"
+    environment:
+      DB_HOST: order-db
+      DB_PORT: 5432
+      DB_NAME: order_db
+      DB_USERNAME: admin
+      DB_PASSWORD: admin
+      ORCHESTRATION_SERVICE_URL: http://orchestration-service:8086
+    depends_on:
+      - order-db
     networks:
       - app-network
-    # healthcheck:
-    #   test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
-    #   interval: 30s
-    #   timeout: 10s
-    #   retries: 3
 
-  # ─── Service B ───────────────────────────────────
-  service-b:
-    build: ./services/service-b
+  # ─── Inventory Service (DDD) ──────────────────────
+  inventory-service:
+    build: ./services/inventory-service
     ports:
-      - "${SERVICE_B_PORT:-5002}:5000"
-    env_file:
-      - .env
+      - "8084:8084"
+    environment:
+      DB_HOST: inventory-db
+      DB_PORT: 5432
+      DB_NAME: inventory_db
+      DB_USERNAME: admin
+      DB_PASSWORD: admin
+    depends_on:
+      - inventory-db
+    networks:
+      - app-network
+
+  # ─── Payment Service (DDD) ───────────────────────
+  payment-service:
+    build: ./services/payment-service
+    ports:
+      - "8085:8085"
+    environment:
+      DB_HOST: payment-db
+      DB_PORT: 5432
+      DB_NAME: payment_db
+      DB_USERNAME: admin
+      DB_PASSWORD: admin
+      ORCHESTRATION_SERVICE_URL: http://orchestration-service:8086
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-placeholder}
+    depends_on:
+      - payment-db
+    networks:
+      - app-network
+
+  # ─── Orchestration Service (Camunda) ───────────────
+  orchestration-service:
+    build: ./services/orchestration-service
+    ports:
+      - "8086:8086"
+    environment:
+      DB_HOST: orchestration-db
+      DB_PORT: 5432
+      DB_NAME: camunda_db
+      DB_USERNAME: admin
+      DB_PASSWORD: admin
+    depends_on:
+      - orchestration-db
     networks:
       - app-network
 
   # ─── Shared Infrastructure (uncomment as needed) ─
+  order-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: order_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+    volumes:
+      - order-db-data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  inventory-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: inventory_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+    volumes:
+      - inventory-db-data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  payment-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: payment_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+    volumes:
+      - payment-db-data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  orchestration-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: camunda_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+    volumes:
+      - orchestration-db-data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
   identity-db:
     image: postgres:16-alpine
-    ports:
-      - "${IDENTITY_DB_PORT:-5432}:5432"
     environment:
-      POSTGRES_DB: ${DB_NAME:-identity_db}
-      POSTGRES_USER: ${DB_USER:-admin}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
+      POSTGRES_DB: mydb
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: changeme
     volumes:
       - identity-db-data:/var/lib/postgresql/data
     networks:
@@ -106,12 +178,10 @@ services:
 
   product-db:
     image: postgres:16-alpine
-    ports:
-      - "${PRODUCT_DB_HOST_PORT:-5433}:5432"
     environment:
-      POSTGRES_DB: ${PRODUCT_DB_NAME:-product_db}
-      POSTGRES_USER: ${PRODUCT_DB_USER:-admin}
-      POSTGRES_PASSWORD: ${PRODUCT_DB_PASSWORD:-password}
+      POSTGRES_DB: product_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
     volumes:
       - product-db-data:/var/lib/postgresql/data
     networks:
@@ -137,5 +207,9 @@ networks:
     driver: bridge
 
 volumes:
+  order-db-data:
+  inventory-db-data:
+  payment-db-data:
+  orchestration-db-data:
   identity-db-data:
   product-db-data:

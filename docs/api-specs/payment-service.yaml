@@ -1,0 +1,191 @@
+openapi: 3.0.3
+info:
+  title: Payment Service API (E-commerce)
+  description: |
+    API quan ly thanh toan trong checkout saga.
+    - **Ma loi**:
+      - 1000: Thanh cong
+      - 7001: Payment khong ton tai
+      - 7002: Du lieu thanh toan khong hop le
+      - 7003: Conflict trang thai thanh toan
+      - 5000: Loi he thong noi bo
+    - **Luong**: initiate payment -> cho callback/mock result -> query payment detail.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: API Gateway
+  - url: http://localhost:8085
+    description: Payment Service Direct Port
+
+components:
+  schemas:
+    ApiResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          example: 1000
+        message:
+          type: string
+          example: Operation successful
+        result:
+          type: object
+          nullable: true
+
+    InitiatePaymentRequest:
+      type: object
+      required: [orderId, amount, paymentMethod]
+      properties:
+        orderId:
+          type: string
+          example: ord_01
+        amount:
+          type: number
+          format: double
+          example: 120.50
+        paymentMethod:
+          type: string
+          example: COD
+
+    MockPaymentResultRequest:
+      type: object
+      required: [paymentId, status]
+      properties:
+        paymentId:
+          type: string
+          example: pay_01
+        status:
+          type: string
+          enum: [SUCCEEDED, FAILED]
+          example: SUCCEEDED
+        transactionId:
+          type: string
+          example: txn_123456
+        failureReason:
+          type: string
+          example: Gateway timeout
+
+    PaymentEventResponse:
+      type: object
+      properties:
+        eventType:
+          type: string
+          example: PAYMENT_INITIATED
+        description:
+          type: string
+          example: Payment created and waiting for callback result
+        createdAt:
+          type: string
+          format: date-time
+
+    PaymentDetailResponse:
+      type: object
+      properties:
+        paymentId:
+          type: string
+          example: pay_01
+        orderId:
+          type: string
+          example: ord_01
+        amount:
+          type: number
+          format: double
+          example: 120.50
+        paymentMethod:
+          type: string
+          example: CREDIT_CARD
+        status:
+          type: string
+          example: PENDING
+        transactionId:
+          type: string
+          nullable: true
+        failureReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentEventResponse'
+
+paths:
+  /api/v1/payments/initiate:
+    post:
+      tags: [Payments]
+      summary: Khoi tao thanh toan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitiatePaymentRequest'
+      responses:
+        '201':
+          description: Payment created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - properties:
+                      result:
+                        $ref: '#/components/schemas/PaymentDetailResponse'
+        '400':
+          description: Invalid request (Code 7002)
+
+  /api/v1/payments/mock-result:
+    post:
+      tags: [Payments]
+      summary: Gia lap callback ket qua thanh toan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MockPaymentResultRequest'
+      responses:
+        '200':
+          description: Payment updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - properties:
+                      result:
+                        $ref: '#/components/schemas/PaymentDetailResponse'
+        '400':
+          description: Invalid request (Code 7002)
+        '404':
+          description: Payment not found (Code 7001)
+
+  /api/v1/payments/{paymentId}:
+    get:
+      tags: [Payments]
+      summary: Tra cuu giao dich thanh toan
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - properties:
+                      result:
+                        $ref: '#/components/schemas/PaymentDetailResponse'
+        '404':
+          description: Payment not found (Code 7001)
