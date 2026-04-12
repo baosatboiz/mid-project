@@ -12,7 +12,7 @@ services:
       ORDER_SERVICE_URL: http://order-service:8083
       INVENTORY_SERVICE_URL: http://inventory-service:8084
       PAYMENT_SERVICE_URL: http://payment-service:8085
-      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-placeholder}
+      JWT_SECRET: ${JWT_SECRET?JWT_SECRET is required}
     depends_on:
       - identity-service
       - product-service
@@ -28,10 +28,10 @@ services:
       DB_HOST: identity-db
       DB_PORT: 5432
       DB_NAME: mydb
-      DB_USER: admin
-      DB_PASSWORD: changeme
+      DB_USER: ${IDENTITY_DB_USER?IDENTITY_DB_USER is required}
+      DB_PASSWORD: ${IDENTITY_DB_PASSWORD?IDENTITY_DB_PASSWORD is required}
       REDIS_HOST: redis
-      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-placeholder}
+      JWT_SECRET: ${JWT_SECRET?JWT_SECRET is required}
     depends_on:
       - identity-db
       - redis
@@ -47,8 +47,8 @@ services:
       DB_HOST: product-db
       DB_PORT: 5432
       DB_NAME: product_db
-      DB_USER: admin
-      DB_PASSWORD: password
+      DB_USER: ${PRODUCT_DB_USER?PRODUCT_DB_USER is required}
+      DB_PASSWORD: ${PRODUCT_DB_PASSWORD?PRODUCT_DB_PASSWORD is required}
     depends_on:
       - product-db
     networks:
@@ -63,8 +63,8 @@ services:
       DB_HOST: order-db
       DB_PORT: 5432
       DB_NAME: order_db
-      DB_USERNAME: admin
-      DB_PASSWORD: admin
+      DB_USERNAME: ${ORDER_DB_USER?ORDER_DB_USER is required}
+      DB_PASSWORD: ${ORDER_DB_PASSWORD?ORDER_DB_PASSWORD is required}
       ORCHESTRATION_SERVICE_URL: http://orchestration-service:8086
     depends_on:
       - order-db
@@ -80,8 +80,8 @@ services:
       DB_HOST: inventory-db
       DB_PORT: 5432
       DB_NAME: inventory_db
-      DB_USERNAME: admin
-      DB_PASSWORD: admin
+      DB_USERNAME: ${INVENTORY_DB_USER?INVENTORY_DB_USER is required}
+      DB_PASSWORD: ${INVENTORY_DB_PASSWORD?INVENTORY_DB_PASSWORD is required}
     depends_on:
       - inventory-db
     networks:
@@ -96,10 +96,10 @@ services:
       DB_HOST: payment-db
       DB_PORT: 5432
       DB_NAME: payment_db
-      DB_USERNAME: admin
-      DB_PASSWORD: admin
+      DB_USERNAME: ${PAYMENT_DB_USER?PAYMENT_DB_USER is required}
+      DB_PASSWORD: ${PAYMENT_DB_PASSWORD?PAYMENT_DB_PASSWORD is required}
       ORCHESTRATION_SERVICE_URL: http://orchestration-service:8086
-      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-placeholder}
+      JWT_SECRET: ${JWT_SECRET?JWT_SECRET is required}
     depends_on:
       - payment-db
     networks:
@@ -114,8 +114,9 @@ services:
       DB_HOST: orchestration-db
       DB_PORT: 5432
       DB_NAME: camunda_db
-      DB_USERNAME: admin
-      DB_PASSWORD: admin
+      DB_USERNAME: ${ORCHESTRATION_DB_USER?ORCHESTRATION_DB_USER is required}
+      DB_PASSWORD: ${ORCHESTRATION_DB_PASSWORD?ORCHESTRATION_DB_PASSWORD is required}
+      CAMUNDA_ADMIN_PASSWORD: ${CAMUNDA_ADMIN_PASSWORD?CAMUNDA_ADMIN_PASSWORD is required}
     depends_on:
       - orchestration-db
     networks:
@@ -140,13 +141,22 @@ services:
     networks:
       - app-network
 
-  # ─── Shared Infrastructure (uncomment as needed) ─
+  # ─── Frontend ─────────────────────────────────────
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - gateway
+    networks:
+      - app-network
+
   order-db:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: order_db
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin
+      POSTGRES_USER: ${ORDER_DB_USER?ORDER_DB_USER is required}
+      POSTGRES_PASSWORD: ${ORDER_DB_PASSWORD?ORDER_DB_PASSWORD is required}
     volumes:
       - order-db-data:/var/lib/postgresql/data
     networks:
@@ -156,8 +166,8 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: inventory_db
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin
+      POSTGRES_USER: ${INVENTORY_DB_USER?INVENTORY_DB_USER is required}
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD?INVENTORY_DB_PASSWORD is required}
     volumes:
       - inventory-db-data:/var/lib/postgresql/data
     networks:
@@ -167,8 +177,8 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: payment_db
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin
+      POSTGRES_USER: ${PAYMENT_DB_USER?PAYMENT_DB_USER is required}
+      POSTGRES_PASSWORD: ${PAYMENT_DB_PASSWORD?PAYMENT_DB_PASSWORD is required}
     volumes:
       - payment-db-data:/var/lib/postgresql/data
     networks:
@@ -178,8 +188,8 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: camunda_db
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin
+      POSTGRES_USER: ${ORCHESTRATION_DB_USER?ORCHESTRATION_DB_USER is required}
+      POSTGRES_PASSWORD: ${ORCHESTRATION_DB_PASSWORD?ORCHESTRATION_DB_PASSWORD is required}
     volumes:
       - orchestration-db-data:/var/lib/postgresql/data
     networks:
@@ -189,8 +199,8 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: mydb
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: changeme
+      POSTGRES_USER: ${IDENTITY_DB_USER?IDENTITY_DB_USER is required}
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD?IDENTITY_DB_PASSWORD is required}
     volumes:
       - identity-db-data:/var/lib/postgresql/data
     networks:
@@ -200,8 +210,8 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: product_db
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: password
+      POSTGRES_USER: ${PRODUCT_DB_USER?PRODUCT_DB_USER is required}
+      POSTGRES_PASSWORD: ${PRODUCT_DB_PASSWORD?PRODUCT_DB_PASSWORD is required}
     volumes:
       - product-db-data:/var/lib/postgresql/data
     networks:

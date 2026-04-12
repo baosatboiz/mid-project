@@ -12,13 +12,12 @@
 
 ## Team Members
 
-| Họ và tên        | Mã sinh viên | Vai trò | Đóng góp                                                |
-|------------------|--------------|---------|---------------------------------------------------------|
+| Họ và tên        | Mã sinh viên | Vai trò | Đóng góp                                               |
+|------------------|--------------|---------|--------------------------------------------------------|
 | Phan Văn Bang    | B22DCCN057   | Member  | Order Service, Inventory Service, Orchestration Service |
-| Trần Đào Gia Bảo | B22DCCN069   | Leader  | Identity Service, Product Service, Api-Gateway          |
-| Trần Trung Dũng  | B22DCCN141   | Member  | Payment Service, Frontend                               |
+| Trần Đào Gia Bảo | B22DCCN069   | Leader  | Identity Service, Product Service, Api-Gateway         |
+| Trần Trung Dũng  | B22DCCN141   | Member  | Payment Service, Frontend                                        |
 
-docker compose up -d --build
 
 ---
 
@@ -37,43 +36,24 @@ docker compose up -d --build
 ## Architecture
 
 ```mermaid
-flowchart TD
-    G[Guest User] --> R[Đăng ký]
-    R --> U[Registered User]
+graph LR
+    U[User] --> FE[Frontend]
+    FE --> GW[API Gateway]
+    GW --> IAM[Identity & Access]
+    GW --> CAT[Catalog]
+    GW --> ORD[Order Management]
 
-    subgraph IAM[Identity & Access Context]
-        R
-        LG[Đăng nhập<br/>phát hành JWT]
-        LO[Đăng xuất<br/>blacklist token]
-    end
+    ORD --> ORCH[Saga Orchestration]
+    ORCH --> INV[Inventory Management]
+    ORCH --> PAY[Payment Management]
+    PAY --> ORCH
 
-    U --> LG
-    U --> LO
-
-    subgraph CAT[Catalog Context]
-        BR[Duyệt product catalog]
-    end
-
-    LG --> BR
-
-    BR --> CO[Tạo order]
-
-    subgraph CHECKOUT[Checkout Saga Context]
-        SP[Start Saga]
-        RS[Reserve Inventory]
-        PI[Initiate Payment]
-        US_W[Update Order: WAITING_PAYMENT]
-        PS[Correlate Payment Result]
-        GW{Payment OK?}
-        CF[Confirm Inventory]
-        RL[Release Inventory]
-        US_C[Update Order Status]
-    end
-
-    CO --> SP --> RS --> PI --> US_W --> PS --> GW
-    GW -->|Có| CF --> US_C
-    GW -->|Không / Timeout| RL --> US_C
-``` 
+    IAM --> DB1[(Identity DB)]
+    CAT --> DB2[(Catalog DB)]
+    ORD --> DB3[(Order DB)]
+    INV --> DB4[(Inventory DB)]
+    PAY --> DB5[(Payment DB)]
+```
 
 | Component                 | Responsibility                                   | Tech Stack                      | Port |
 |---------------------------|--------------------------------------------------|---------------------------------|------|
@@ -98,20 +78,37 @@ git clone <your-repo-url>
 cd <project-folder>
 cp .env.example .env
 
-# Build and run
-docker compose up --build
+# Fill required secrets in .env, then build and run
+docker compose up -d --build
 ```
+
+### Required Environment Variables
+
+Before running Docker Compose, you must set all required variables in `.env`:
+
+- `JWT_SECRET`
+- `IDENTITY_DB_USER`, `IDENTITY_DB_PASSWORD`
+- `PRODUCT_DB_USER`, `PRODUCT_DB_PASSWORD`
+- `ORDER_DB_USER`, `ORDER_DB_PASSWORD`
+- `INVENTORY_DB_USER`, `INVENTORY_DB_PASSWORD`
+- `PAYMENT_DB_USER`, `PAYMENT_DB_PASSWORD`
+- `ORCHESTRATION_DB_USER`, `ORCHESTRATION_DB_PASSWORD`
+- `CAMUNDA_ADMIN_PASSWORD`
+
+You can use `.env.example` as the template.
 
 ### Verify
 
 ```bash
-curl http://localhost:8080/actuator/health   # Gateway
-curl http://localhost:8081/actuator/health   # Identity Service
-curl http://localhost:8082/actuator/health   # Product Service
-curl http://localhost:8083/actuator/health   # Order Service
-curl http://localhost:8084/actuator/health   # Inventory Service
-curl http://localhost:8085/actuator/health   # Payment Service
-curl http://localhost:8086/actuator/health   # Orchestration Service
+curl http://localhost:8080/health                   # Gateway
+curl http://localhost:8081/health                   # Identity Service
+curl http://localhost:8082/health                   # Product Service
+curl http://localhost:8083/health                   # Order Service
+curl http://localhost:8084/health                   # Inventory Service
+curl http://localhost:8085/health                   # Payment Service
+curl http://localhost:8087/health                   # Workflow Worker
+curl http://localhost:8086/engine-rest/version      # Orchestration (Camunda)
+curl http://localhost:3000                           # Frontend
 
 ```
 

@@ -3,8 +3,8 @@ spring:
     name: application
   datasource:
     url: jdbc:postgresql://${DB_HOST:identity-db}:${DB_PORT:5432}/${DB_NAME:identity_db}
-    username: ${DB_USER:admin}
-    password: ${DB_PASSWORD:password}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: none
@@ -17,8 +17,8 @@ spring:
       password: ${REDIS_PASSWORD:}
 
 jwt:
-  # Placeholder secret key for HS256 JWT signing (override in real deployments).
-  secret: ${JWT_SECRET:dev-placeholder-change-me}
+  # JWT signing key provided from environment.
+  secret: ${JWT_SECRET}
   # Access token validity in seconds (matches spec-ish `expiresIn`).
   access-token-expiration-seconds: ${JWT_ACCESS_TOKEN_EXPIRATION_SECONDS:3600}
   # Refresh token validity in seconds.
