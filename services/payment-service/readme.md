@@ -1,203 +1,110 @@
-# Payment Service
+# Dịch vụ Thanh toán (Payment Service)
 
-Payment Service thuộc **Payment Management Context** trong kiến trúc DDD.
-Chịu trách nhiệm quản lý payment record, theo dõi trạng thái và correlate kết quả về orchestration-service để tiếp tục hoặc bồi hoàn Checkout Saga.
+`payment-service` hiện được cấu trúc theo mô hình DDD 4 lớp:
 
----
+- `domain`: aggregate root `Payment`, domain event `PaymentEvent`, value object/enum `PaymentStatus`, cùng các exception và repository interface (port).
+- `application`: định nghĩa use case, command, kết quả trả về và `PaymentCorrelator` port để giao tiếp với Workflow Engine.
+- `infrastructure`: cấu hình (config), JPA entity, mapper dữ liệu bền vững, adapter repository, và adapter HTTP (`HttpPaymentCorrelator`).
+- `interfaces`: REST API controllers, DTO form, mapper DTO và cơ chế xử lý ngoại lệ (Exception Handler) chung.
 
-## Cấu trúc DDD
+Service này vận hành trong không gian **Payment Management Context**, chịu trách nhiệm quản lý thông tin giao dịch, theo dõi trạng thái tiến độ thanh toán và liên kết (correlate) kết quả về `orchestration-service` để điều phối quy trình Checkout Saga tương ứng (Confirm hoặc Release hàng hoá).
 
-Service được tổ chức theo 4 tầng DDD trong `src/main/java`:
+## Chức năng chính
 
-```
-com.example.paymentservice/
-├── domain/                          ← Nghiệp vụ thuần (không phụ thuộc framework)
-│   ├── model/
-│   │   ├── Payment.java             ← Aggregate Root
-│   │   ├── PaymentEvent.java        ← Domain Event (record)
-│   │   └── PaymentStatus.java       ← Enum: PENDING, SUCCEEDED, FAILED
-│   ├── exception/
-│   │   └── InvalidPaymentStateException.java
-│   └── repository/
-│       └── PaymentRepository.java   ← Port (interface)
-│
-├── application/                     ← Use case điều phối domain objects
-│   ├── command/
-│   │   ├── InitiatePaymentCommand.java
-│   │   └── MockPaymentResultCommand.java
-│   ├── exception/
-│   │   ├── ApplicationError.java
-│   │   └── ApplicationException.java
-│   ├── mapper/
-│   │   └── PaymentApplicationMapper.java
-│   ├── port/
-│   │   └── PaymentCorrelator.java   ← Port gửi kết quả về Camunda
-│   ├── result/
-│   │   ├── PaymentResult.java
-│   │   └── PaymentEventResult.java
-│   └── usecase/
-│       ├── InitiatePaymentUseCase.java
-│       ├── MockPaymentResultUseCase.java
-│       └── GetPaymentUseCase.java
-│
-├── infrastructure/                  ← Triển khai kỹ thuật (JPA, HTTP)
-│   ├── config/
-│   │   └── RestTemplateConfig.java
-│   ├── correlation/
-│   │   └── HttpPaymentCorrelator.java  ← Gọi Camunda REST API
-│   └── persistence/
-│       ├── adapter/
-│       │   └── PaymentRepositoryAdapter.java
-│       ├── entity/
-│       │   ├── PaymentJpaEntity.java
-│       │   └── PaymentEventJpaEntity.java
-│       ├── mapper/
-│       │   └── PaymentPersistenceMapper.java
-│       └── repository/
-│           └── SpringDataPaymentRepository.java
-│
-└── interfaces/                      ← Điểm vào REST
-    └── rest/
-        ├── HealthController.java
-        ├── PaymentController.java
-        ├── dto/
-        │   ├── ApiResponse.java
-        │   ├── InitiatePaymentRequest.java
-        │   ├── MockPaymentResultRequest.java
-        │   ├── PaymentEventResponse.java
-        │   └── PaymentResponse.java
-        ├── exception/
-        │   ├── ErrorCode.java
-        │   └── GlobalExceptionHandler.java
-        └── mapper/
-            └── PaymentRestMapper.java
-```
+- `POST /api/v1/payments/initiate`: khởi tạo thanh toán mới cho đơn hàng (được khởi gán trạng thái `PENDING`).
+- `POST /api/v1/payments/mock-result`: giả lập endpoint webhook nhận kết quả phản hồi từ Cổng thanh toán (Gateway) và tự động correlate lên Saga.
+- `GET /api/v1/payments/{paymentId}`: lấy tra cứu trực tiếp thông tin trạng thái một hóa đơn giao dịch.
+- `GET /health`: endpoint tiện ích kiểm tra tình trạng sẵn sàng của service.
 
----
+## Quy tắc nghiệp vụ chính
 
-## Các endpoint
+- Giao dịch có luồng trạng thái cụ thể: Từ `PENDING` thành `SUCCEEDED` hoặc từ `PENDING` thành `FAILED`.
+- Các trạng thái đã hoàn tất thanh toán (`SUCCEEDED` / `FAILED`) không cho phép transition sang bất kỳ trạng thái nào khác.
+- Yêu cầu correlate tới Camunda (Tích hợp Saga) **bắt buộc chạy sau** khi cơ sở dữ liệu xác nhận commit lưu trữ thành công trạng thái giao dịch mới.
+- Trong quá trình correlate kết quả trong Saga, `orderId` đóng vai trò là `businessKey` định danh dòng chảy quy trình phía Workflow Worker.
+- Mỗi đơn hàng (gắn với `orderId` tương ứng) chỉ được phép tạo 1 thanh toán duy nhất (`UNIQUE` constraint).
 
-| Phương thức | Endpoint | Mã phản hồi | Mô tả |
-|---|---|---|---|
-| `POST` | `/api/v1/payments/initiate` | 201, 400 | Khởi tạo thanh toán (PENDING) |
-| `POST` | `/api/v1/payments/mock-result` | 200, 400, 404, 409 | Giả lập callback kết quả + correlate Saga |
-| `GET` | `/api/v1/payments/{paymentId}` | 200, 404 | Tra cứu giao dịch |
-| `GET` | `/health` | 200 | Health check |
+## Cấu trúc dữ liệu
 
----
+Service độc lập quản lý kho lưu dữ liệu tại DB `payment_db`:
 
-## Mô hình trạng thái Payment
-
-```
-PENDING ──(markSucceeded)──→ SUCCEEDED
-PENDING ──(markFailed)─────→ FAILED
-```
-
-- `PENDING`: payment vừa được khởi tạo, đang chờ callback
-- `SUCCEEDED`: payment thành công → Saga tiếp tục Confirm Inventory → Order CONFIRMED
-- `FAILED`: payment thất bại → Saga tiếp tục Release Inventory → Order CANCELLED
-
----
-
-## Domain Events
-
-| Event | Trigger |
-|---|---|
-| `PaymentInitiated` | `POST /initiate` tạo payment mới |
-| `PaymentSucceeded` | `POST /mock-result` với status=SUCCEEDED |
-| `PaymentFailed` | `POST /mock-result` với status=FAILED |
-
----
-
-## Luồng Checkout Saga
-
-```
-Workflow Worker → POST /api/v1/payments/initiate
-                → Payment(PENDING) lưu DB
-                → Trả 201 Created
-
-Gateway/Client  → POST /api/v1/payments/mock-result
-                → Cập nhật Payment(SUCCEEDED/FAILED)
-                → Correlate kết quả về orchestration-service
-
-Camunda nhận message:
-  paymentSuccess=true  → Confirm Inventory → Order CONFIRMED
-  paymentSuccess=false → Release Inventory → Order CANCELLED
-```
-
----
-
-## Mã lỗi nội bộ
-
-| Mã | Ý nghĩa | HTTP Status |
-|---|---|---|
-| 1000 | Thành công | 200/201 |
-| 7001 | Payment không tồn tại | 404 |
-| 7002 | Dữ liệu thanh toán không hợp lệ | 400 |
-| 7003 | Conflict trạng thái thanh toán | 409 |
-| 5000 | Lỗi hệ thống nội bộ | 500 |
-
----
-
-## Yêu cầu chạy local
-
-- Java 17
-- Maven 3.8+ hoặc Maven Wrapper
-- PostgreSQL
-
----
-
-## Biến môi trường
-
-| Biến | Mô tả | Mặc định |
-|---|---|---|
-| `DB_HOST` | PostgreSQL host | `localhost` |
-| `DB_PORT` | PostgreSQL port | `5432` |
-| `DB_NAME` | Tên database | `payment_db` |
-| `DB_USERNAME` | Username DB | `admin` |
-| `DB_PASSWORD` | Password DB | `admin` |
-| `ORCHESTRATION_SERVICE_URL` | Base URL của orchestration-service | `http://orchestration-service:8086` |
-
-> **Lưu ý**: Payment service sở hữu database riêng (`payment_db`) — không chia sẻ với bất kỳ service nào khác (Database per Service pattern).
-
----
+- `payments` (Lưu thông tin giao dịch chính)
+- `payment_events` (Nhật ký chuỗi sự kiện được phát ra)
 
 ## Chạy local
 
-Từ thư mục `services/payment-service`:
+### Điều kiện tiên quyết
+
+- Java 17 hoặc 21
+- PostgreSQL sẵn sàng kết nối được
+- Đã tồn tại sẵn database `payment_db`
+
+### Biến môi trường hệ thống
+
+- `SERVER_PORT` mặc định mang giá trị `8085`
+- `DB_HOST` mặc định mang giá trị `localhost`
+- `DB_PORT` mặc định mang giá trị `5432`
+- `DB_NAME` mặc định mang giá trị `payment_db`
+- `DB_USERNAME` mặc định mang giá trị `admin`
+- `DB_PASSWORD` mặc định mang giá trị `admin`
+- `ORCHESTRATION_SERVICE_URL` mặc định trỏ về `http://orchestration-service:8086`
+
+### Chạy bằng Maven Wrapper
+
+Windows:
 
 ```powershell
 .\mvnw.cmd spring-boot:run
 ```
 
-Hoặc:
+macOS/Linux:
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-Service chạy mặc định ở port `8085`.
+Service mặc định lắng nghe ở phân luồng `http://localhost:8085`.
 
----
+### Build
 
-## Build và test
+Windows:
 
-Build:
+```powershell
+.\mvnw.cmd clean package
+```
+
+macOS/Linux:
 
 ```bash
 ./mvnw clean package
 ```
 
-Test:
+### Test
+
+Windows:
+
+```powershell
+.\mvnw.cmd test
+```
+
+macOS/Linux:
 
 ```bash
 ./mvnw test
 ```
 
----
+## Docker
+
+Service đã được đăng ký bằng `Dockerfile` nội bộ và khai báo tại kiến trúc `docker-compose.yml`. Node được publish public cho máy chủ host thụ lý cổng `8085`.
+
+Start service và dependency đi kèm:
+
+```bash
+docker compose up --build db payment-service
+```
 
 ## Ghi chú triển khai
 
-- `POST /api/v1/payments/mock-result` sẽ trả 409 nếu orchestration chưa có process đang chờ payment; các lỗi hệ thống khác vẫn trả 5000.
-- Payment và Camunda process instance được liên kết qua `orderId` (business key).
-- Table `payments` có ràng buộc `UNIQUE(orderId)` — mỗi order chỉ có một payment active.
+- Config persistence cho dự án backend đang thiết lập tham số `spring.jpa.hibernate.ddl-auto=update`.
+- Lỗi nghiệp vụ nội bộ `ApplicationError.CORRELATION_FAILED` (khi Camunda lỗi/kết nối hỏng) sẽ sinh ra HTTP code 500 (mã nội bộ: `5000`).
+- Nếu thanh toán thiếu/lỗi các parameter, API lập tức từ chối request với mã lỗi 400 (`MISSING_REQUIRED_FIELD`).

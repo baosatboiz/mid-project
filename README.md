@@ -12,11 +12,11 @@
 
 ## Team Members
 
-| Họ và tên        | Mã sinh viên | Vai trò | Đóng góp                                               |
-|------------------|--------------|---------|--------------------------------------------------------|
+| Họ và tên        | Mã sinh viên | Vai trò | Đóng góp                                                |
+|------------------|--------------|---------|---------------------------------------------------------|
 | Phan Văn Bang    | B22DCCN057   | Member  | Order Service, Inventory Service, Orchestration Service |
-| Trần Đào Gia Bảo | B22DCCN069   | Leader  | Identity Service, Product Service, Api-Gateway         |
-| Trần Trung Dũng  | B22DCCN141   | Member  | Payment Service                                        |
+| Trần Đào Gia Bảo | B22DCCN069   | Leader  | Identity Service, Product Service, Api-Gateway          |
+| Trần Trung Dũng  | B22DCCN141   | Member  | Payment Service, Frontend                               |
 
 docker compose up -d --build
 

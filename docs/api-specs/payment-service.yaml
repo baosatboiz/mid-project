@@ -2,14 +2,14 @@ openapi: 3.0.3
 info:
   title: Payment Service API (E-commerce)
   description: |
-    API quan ly thanh toan trong checkout saga.
+    API quản lý thanh toán trong checkout saga.
     - **Ma loi**:
-      - 1000: Thanh cong
-      - 7001: Payment khong ton tai
-      - 7002: Du lieu thanh toan khong hop le
-      - 7003: Conflict trang thai thanh toan
-      - 5000: Loi he thong noi bo
-    - **Luong**: initiate payment -> cho callback/mock result -> query payment detail.
+      - 1000: Thành công
+      - 7001: Payment không tồn tại
+      - 7002: Dữ liệu thanh toán không hợp lệ
+      - 7003: Conflict trạng thái thanh toán
+      - 5000: Lỗi hệ thống nội bộ
+    - **Luồng**: initiate payment -> cho callback/mock result -> query payment detail.
   version: 1.0.0
 
 servers:
@@ -119,7 +119,7 @@ paths:
   /api/v1/payments/initiate:
     post:
       tags: [Payments]
-      summary: Khoi tao thanh toan
+      summary: Khởi tạo thanh toán
       requestBody:
         required: true
         content:
@@ -143,7 +143,7 @@ paths:
   /api/v1/payments/mock-result:
     post:
       tags: [Payments]
-      summary: Gia lap callback ket qua thanh toan
+      summary: Giả lập callback kết quả thanh toán
       requestBody:
         required: true
         content:
@@ -171,7 +171,7 @@ paths:
   /api/v1/payments/{paymentId}:
     get:
       tags: [Payments]
-      summary: Tra cuu giao dich thanh toan
+      summary: Tra cứu giao dịch thanh toán
       parameters:
         - name: paymentId
           in: path

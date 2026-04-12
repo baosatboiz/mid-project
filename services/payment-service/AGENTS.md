@@ -1,66 +1,38 @@
-# AGENTS.md — Payment Service (Payment Management Context)
+# Payment Service — Agent Instructions
 
-> Tài liệu này bổ sung cho `.ai/AGENTS.md` (project-wide rules). Đọc file đó trước, rồi đọc file này.
-
----
-
-## Phạm vi Bounded Context
-
-**Payment Management Context** — sở hữu dữ liệu: `payments`, `payment_events`.
-
-- Không truy cập bảng của bất kỳ service nào khác.
-- Giao tiếp với Orchestration Service qua Camunda REST API (`/engine-rest/message`).
-- Port mặc định: **8085**.
-
----
+## Scope & Identity
+You are an expert developer specializing in the **Payment Management Bounded Context**. This service manages payments, callback handling, and coordinates with the Saga Orchestrator. It strictly owns the `payments` and `payment_events` data, and operates on port **8085**.
 
 ## Domain Model
+- **Payment (Aggregate Root)**: Tracks `paymentId`, `orderId` (Saga unique business key), `amount`, `paymentMethod`, `status` (PENDING / SUCCEEDED / FAILED), `transactionId` (nullable, on success), and `failureReason` (nullable).
+- **PaymentStatus (Value Object/Enum)**: Handled via safe transitions: `PENDING → SUCCEEDED` (via markSucceeded) and `PENDING → FAILED` (via markFailed). Transitions from terminal states (SUCCEEDED/FAILED) are strictly prohibited.
+- **Domain Events**: Records representing state changes including `PaymentInitiated` (creation), `PaymentSucceeded` (callback success), and `PaymentFailed` (callback failure).
 
-### Payment Aggregate Root (`Payment.java`)
+## Technical Stack
+- Java 21 / Spring Boot 3.5.0
+- PostgreSQL (Database: `payment_db`, strictly isolated as Database-per-Service)
+- Spring Data JPA (`spring.jpa.hibernate.ddl-auto=update`)
+- Camunda REST API (for orchestration correlation)
 
-| Trường | Kiểu | Mô tả |
-|---|---|---|
-| `paymentId` | String (UUID) | Khóa chính |
-| `orderId` | String | Business key của Saga (unique) |
-| `amount` | BigDecimal | Số tiền cần thanh toán |
-| `paymentMethod` | String | Phương thức (COD, CREDIT_CARD, ...) |
-| `status` | PaymentStatus | PENDING / SUCCEEDED / FAILED |
-| `transactionId` | String (nullable) | Mã giao dịch bên ngoài khi thành công |
-| `failureReason` | String (nullable) | Lý do thất bại |
+## Business Rules & Constraints
+1. **Isolation & Integrity**: Do not access tables of any other service. Maintain a pure POJO domain layer (no external or framework dependencies).
+2. **State Encapsulation**: All state mutations must be executed strictly through the methods of the `Payment` aggregate root.
+3. **Saga Correlation**: Correlation to Camunda (`POST /engine-rest/message`) **MUST occur only after a successful database save**.
+4. **Error Handling**: If Saga correlation fails, system must throw `ApplicationError.CORRELATION_FAILED`, returning internal code `5000` (HTTP 500).
+5. **Internal Error Codes**: 
+   - `7001` - `PAYMENT_NOT_FOUND` (HTTP 404)
+   - `7002` - `MISSING_REQUIRED_FIELD` (HTTP 400)
+   - `7003` - `INVALID_PAYMENT_STATE` (HTTP 409)
+   - `5000` - `CORRELATION_FAILED` (HTTP 500)
 
-### PaymentStatus
+## API Contracts
+Reference the complete Open API spec at: [`docs/api-specs/payment-service.yaml`](../../docs/api-specs/payment-service.yaml). Remember to update the yaml and `readme.md` whenever an endpoint is modified or added.
+- **REST:** `POST /api/v1/payments/initiate` — Initiate a payment, returning a 201 (PENDING state).
+- **REST:** `POST /api/v1/payments/mock-result` — Mock a webhook callback and correlate with the Saga, returning a 200.
+- **REST:** `GET /api/v1/payments/{paymentId}` — Lookup a payment transaction.
+- **REST:** `GET /health` — General health check.
 
-```
-PENDING → SUCCEEDED (markSucceeded)
-PENDING → FAILED    (markFailed)
-```
-Không được phép transition từ SUCCEEDED/FAILED.
-
-### Domain Events (PaymentEvent records)
-
-| Event Type | Khi nào |
-|---|---|
-| `PaymentInitiated` | Payment mới được tạo |
-| `PaymentSucceeded` | Callback thành công |
-| `PaymentFailed` | Callback thất bại |
-
----
-
-## API Contract
-
-Xem đầy đủ tại [`docs/api-specs/payment-service.yaml`](../../docs/api-specs/payment-service.yaml).
-
-| Endpoint | Method | Response | Mô tả |
-|---|---|---|---|
-| `/api/v1/payments/initiate` | POST | 201 | Khởi tạo payment (PENDING) |
-| `/api/v1/payments/mock-result` | POST | 200 | Giả lập callback + correlate Saga |
-| `/api/v1/payments/{paymentId}` | GET | 200 | Tra cứu giao dịch |
-| `/health` | GET | 200 | Health check |
-
----
-
-## Luồng Saga
-
+## Saga Flow Summary
 ```mermaid
 sequenceDiagram
     participant W as Workflow Worker
@@ -70,7 +42,7 @@ sequenceDiagram
     W->>P: POST /api/v1/payments/initiate {orderId, amount, paymentMethod}
     P-->>W: 201 {paymentId, status=PENDING}
 
-    Note over C,P: Trạng thái chờ Payment Callback
+    Note over C,P: Waiting state for Payment Callback
 
     W->>P: POST /api/v1/payments/mock-result {paymentId, status=SUCCEEDED/FAILED}
     P->>P: markSucceeded() / markFailed()
@@ -78,31 +50,6 @@ sequenceDiagram
     P-->>W: 200 {updatedPayment}
 ```
 
----
-
-## Mã lỗi nội bộ
-
-| Code | ApplicationError | HTTP |
-|---|---|---|
-| 7001 | PAYMENT_NOT_FOUND | 404 |
-| 7002 | MISSING_REQUIRED_FIELD | 400 |
-| 7003 | INVALID_PAYMENT_STATE | 409 |
-| 5000 | CORRELATION_FAILED | 500 |
-
----
-
-## Database
-
-- **Tên DB**: `payment_db` (riêng biệt — Database per Service)
-- **Bảng**: `payments`, `payment_events`
-- JPA DDL: `spring.jpa.hibernate.ddl-auto=update`
-
----
-
-## Khi làm việc trong service này
-
-1. Không thêm dependency vào domain layer (giữ pure POJO).
-2. Mọi thay đổi trạng thái chỉ qua method của `Payment` aggregate.
-3. Correlation về Camunda **phải xảy ra sau khi lưu DB thành công**.
-4. Nếu correlation thất bại → ném `ApplicationError.CORRELATION_FAILED` → trả 5000.
-5. Mỗi lần thêm endpoint: cập nhật `docs/api-specs/payment-service.yaml` và `readme.md`.
+## Common Tasks
+- **Orchestration Integration**: Ensure `payment-message` correlation calls with Camunda correctly map the `orderId` to the `businessKey` for the Workflow Worker.
+- **Mocking/Testing**: Simulate external provider responses during Saga flows by manually invoking the `mock-result` endpoint.
