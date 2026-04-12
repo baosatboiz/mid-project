@@ -1,32 +1,32 @@
 # Product Service
 
-Catalog context service for product query APIs.
+Service thuộc ngữ cảnh Catalog, phục vụ các API truy vấn sản phẩm.
 
-## Scope
+## Phạm vi
 - Bounded context: Catalog
-- Owned data: products, categories
-- Contract source: ../../docs/api-specs/product-service.yaml
+- Dữ liệu sở hữu: products, categories
+- Nguồn hợp đồng API: ../../docs/api-specs/product-service.yaml
 
-## Endpoints
+## Endpoint
 - GET /health
 - GET /api/v1/products
 - GET /api/v1/products/{productId}
 
-All business responses use `ApiResponse { code, message, result }`.
+Tất cả phản hồi nghiệp vụ sử dụng cấu trúc `ApiResponse { code, message, result }`.
 
-## Internal Architecture (Current)
+## Kiến trúc nội bộ (hiện tại)
 - Interfaces: `interfaces/rest`, `interfaces/rest/dto`, `interfaces/rest/error`
 - Application: `application/catalog/usecase`, `application/catalog/service`, `application/common`
 - Domain: `domain/catalog/model`, `domain/catalog/valueobject`, `domain/catalog/port`
 - Infrastructure: `infrastructure/catalog/persistence`, `infrastructure/persistence/jpa/entity`, `infrastructure/persistence/jpa/repository`
 
-## Runtime
+## Môi trường chạy
 - Java 21
 - Spring Boot 4.x
 - PostgreSQL + Flyway
-- Default port: 8082
+- Cổng mặc định: 8082
 - Compose DNS: product-service
 
-## Notes
-- This service is currently implemented as read-only for product query flow to match the active DDD/architecture phase.
-- Inter-service communication must use Docker service names (not localhost) in container runtime.
+## Ghi chú
+- Service hiện đang được triển khai theo hướng chỉ đọc (read-only) cho luồng truy vấn sản phẩm, phù hợp với giai đoạn DDD/kiến trúc hiện tại.
+- Giao tiếp giữa các service trong môi trường container phải dùng tên service Docker (không dùng localhost).

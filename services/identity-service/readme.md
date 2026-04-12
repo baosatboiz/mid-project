@@ -1,40 +1,40 @@
 # Identity Service
 
-Identity & Access bounded context for authentication and profile APIs.
+Bounded context Identity & Access cho các API xác thực và thông tin hồ sơ người dùng.
 
-## Responsibilities
+## Trách nhiệm
 
-- Register new users with unique username/email
-- Login with JWT access + refresh token response
-- Logout by blacklisting token JTI in Redis
-- Return authenticated user profile
+- Đăng ký người dùng mới với username/email duy nhất
+- Đăng nhập và trả về JWT access token + refresh token
+- Đăng xuất bằng cách đưa token JTI vào blacklist trong Redis
+- Trả về thông tin hồ sơ của người dùng đã xác thực
 
-## Runtime
+## Môi trường chạy
 
 - Internal host: http://identity-service:8081
 - Local direct port: http://localhost:8081
 - Through gateway: http://localhost:8080
 
-## API Contract
+## Hợp đồng API
 
-OpenAPI source of truth:
+Nguồn OpenAPI chuẩn:
 - ../../docs/api-specs/identity-service.yaml
 
-Public endpoints:
+Endpoint public:
 - POST /api/v1/auth/register
 - POST /api/v1/auth/login
 
-Protected endpoints:
+Endpoint cần xác thực:
 - POST /api/v1/auth/logout
 - GET /api/v1/users/my-info
 
-Health endpoint:
+Endpoint health:
 - GET /health -> {"status":"ok"}
 
-## Layered Structure
+## Cấu trúc phân lớp
 
-The service follows 4-layer DDD structure by package:
-- interfaces: REST controllers and exception handler
-- application: use-case service, DTOs, application mappers, app exceptions
-- domain: domain model and repository contracts
-- infrastructure: security and persistence adapters
+Service tuân theo cấu trúc DDD 4 lớp theo package:
+- interfaces: REST controller và exception handler
+- application: use-case service, DTO, application mapper, app exception
+- domain: domain model và repository contract
+- infrastructure: security và persistence adapter

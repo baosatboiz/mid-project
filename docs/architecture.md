@@ -20,8 +20,8 @@
 | Saga | Yes | Checkout là giao dịch phân tán giữa order/inventory/payment, cần orchestration + compensation thay vì distributed transaction. |
 | Event-driven / Message Queue | Yes | Các bước bất đồng bộ (payment result, integration events) cần message-based communication để giảm coupling thời gian. |
 | CQRS | Partial | Ưu tiên áp dụng cho các luồng đọc nhiều như product catalog; phần còn lại có thể dùng CRUD trước rồi tách dần. |
-| Circuit Breaker | Yes | Bắt buộc cho các call liên service quan trọng để tránh cascading failures khi một service suy giảm. |
-| Service Registry / Discovery | Yes | Cần cho môi trường scale-out và dynamic endpoint; tránh hardcoded URL. |
+| Circuit Breaker | No (Planned) | Chưa triển khai trong code hiện tại (không có dependency Resilience4j/Spring Circuit Breaker). Dự kiến bổ sung ở phase hardening. |
+| Service Registry / Discovery | No (Planned) | Chưa triển khai (không có Eureka/Consul). Hiện tại dùng Docker Compose DNS + biến môi trường cho service URL. |
 | Other: JWT + Blacklist | Yes | Cơ chế authn/authz thống nhất toàn hệ thống, hỗ trợ logout/invalidate token an toàn. |
 
 ---
@@ -150,13 +150,13 @@ sequenceDiagram
 | 1 | Gateway + Identity + Catalog | Đăng ký/đăng nhập + product query đi qua gateway ổn định |
 | 2 | Order + Inventory | Tạo order và reserve/confirm/release inventory có idempotency |
 | 3 | Payment + Orchestration | Checkout end-to-end chạy theo saga với compensation |
-| 4 | Hardening | Observability, retry policy, circuit breaker, performance tuning |
+| 4 | Hardening | Observability, retry policy, bổ sung circuit breaker/service discovery (nếu cần), performance tuning |
 
 ### 5.3 Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| Hardcoded service URL | Khó deploy đa môi trường | Dùng env + compose DNS + service discovery |
+| Hardcoded service URL | Khó deploy đa môi trường | Dùng env + compose DNS; cân nhắc bổ sung service discovery khi scale-out nhiều môi trường |
 | Mất nhất quán dữ liệu phân tán | Sai trạng thái order/inventory/payment | Saga orchestration + idempotency + retry policy |
-| Không xử lý timeout/partial failure | Treo flow checkout | Circuit breaker + timeout + compensation path |
+| Không xử lý timeout/partial failure | Treo flow checkout | Timeout + retry policy + compensation path; bổ sung circuit breaker trong phase hardening |
 | Message duplicate/out-of-order | Trùng xử lý nghiệp vụ | Idempotency key + deduplication + trạng thái bất biến |
