@@ -1,7 +1,7 @@
 package com.example.paymentservice.interfaces.rest.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 
 /**
  * Request body cho POST /api/v1/payments/mock-result.
@@ -15,6 +15,7 @@ public record MockPaymentResultRequest(
         String paymentId,
 
         @NotBlank(message = "status là bắt buộc (SUCCEEDED hoặc FAILED)")
+        @Pattern(regexp = "^(SUCCEEDED|FAILED)$", message = "status phải là SUCCEEDED hoặc FAILED")
         String status,
 
         String transactionId,
